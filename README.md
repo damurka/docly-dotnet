@@ -38,6 +38,31 @@ app.MapDocly("/docs", o =>
 });
 ```
 
+## Publishing
+
+Releases are automated via [NuGet trusted publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing) — no API keys stored anywhere.
+
+Pushing a `v*` tag triggers `.github/workflows/publish.yml`, which exchanges a GitHub OIDC token for a temporary NuGet key and pushes the package.
+
+```bash
+# Update <Version> in src/Docly.AspNetCore/Docly.AspNetCore.csproj
+git add -A && git commit -m "Bump to v0.2.1"
+git tag v0.2.1
+git push --follow-tags
+```
+
+### One-time setup
+
+1. **nuget.org** — [Trusted Publishing](https://www.nuget.org/account/trusted-publishing) → Create policy:
+   - Repository owner: `damurka`
+   - Repository: `docly-dotnet`
+   - Workflow file: `publish.yml`
+   - Environment: `nuget`
+   - Glob pattern: `Docly.AspNetCore`
+
+2. **GitHub** — create an environment called `nuget` at [repo settings](https://github.com/damurka/docly-dotnet/settings/environments):
+   - Add secret `NUGET_USER` with your nuget.org profile name (e.g. `Damurka`)
+
 ## Documentation
 
 See the full options reference in the [npm package README](https://github.com/damurka/docly-js).
