@@ -1,5 +1,8 @@
 # Docly.AspNetCore
 
+[![NuGet](https://img.shields.io/nuget/v/Docly.AspNetCore)](https://www.nuget.org/packages/Docly.AspNetCore)
+[![license](https://img.shields.io/github/license/damurka/docly-dotnet)](https://github.com/damurka/docly-dotnet/blob/master/LICENSE)
+
 A three-column, interactive API reference for ASP.NET Core. Server-rendered documentation for any OpenAPI document.
 
 - **Three-column layout** with Cmd+K search, generated code samples and a try-it console.
