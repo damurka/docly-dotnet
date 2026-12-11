@@ -13,7 +13,7 @@
     <PackageId>Docly.AspNetCore</PackageId>
     <Version>0.2.0</Version>
     <Authors>David</Authors>
-    <Description>A Stripe-style interactive API reference for ASP.NET Core. Renders any OpenAPI document with a three-column layout, Cmd+K search, generated code samples and a try-it console.</Description>
+    <Description>A three-column, interactive API reference for ASP.NET Core. Renders any OpenAPI document with search, generated code samples and a try-it console.</Description>
     <PackageTags>openapi;swagger;api-reference;documentation;aspnetcore</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

@@ -1,6 +1,6 @@
 # Docly.AspNetCore
 
-Stripe-style API docs for ASP.NET Core: a server-rendered, interactive API reference for any OpenAPI document.
+A three-column, interactive API reference for ASP.NET Core. Server-rendered documentation for any OpenAPI document.
 
 - **Three-column layout** with Cmd+K search, generated code samples and a try-it console.
 - **Guides and changelog** in Markdown, with tabs, callouts, steps, diagrams and maths.
