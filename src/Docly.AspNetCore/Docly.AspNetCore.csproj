@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Docly.AspNetCore</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <!-- NuGet metadata -->
+    <PackageId>Docly.AspNetCore</PackageId>
+    <Version>0.2.0</Version>
+    <Authors>David</Authors>
+    <Description>A Stripe-style interactive API reference for ASP.NET Core. Renders any OpenAPI document with a three-column layout, Cmd+K search, generated code samples and a try-it console.</Description>
+    <PackageTags>openapi;swagger;api-reference;documentation;aspnetcore</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- Runs the shared renderer (assets/core.js) for server-side rendering, so .NET and JS hosts emit identical pages. -->
+    <PackageReference Include="Jint" Version="4.16.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Obfuscated UI assets copied from the private build. -->
+    <EmbeddedResource Include="assets\*" LogicalName="Docly.Assets.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>

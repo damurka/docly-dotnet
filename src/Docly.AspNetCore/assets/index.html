@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{TITLE}}</title>
+  {{HEAD}}
+  <link rel="icon" href="{{ASSETS}}/favicon.svg" type="image/svg+xml">
+  <script>window.__DOCLY__ = {{CONFIG}};</script>
+  <script>
+    // Apply the theme (and a collapsed guides sidebar) before first paint so server-rendered pages don't flash.
+    (function () {
+      var c = window.__DOCLY__ || {}, d = document.documentElement, t = null;
+      try { t = localStorage.getItem("docly:theme"); if (localStorage.getItem("docly:sidebar") === "collapsed") d.classList.add("side-collapsed"); } catch (e) {}
+      t = t || c.theme;
+      if (!t || t === "system") t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      d.setAttribute("data-theme", t);
+      if (c.themePreset && c.themePreset !== "default") d.setAttribute("data-preset", c.themePreset);
+      if (c.accentColor) d.style.setProperty("--accent", c.accentColor);
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ASSETS}}/styles.css?v={{V_CSS}}">
+  <style>{{CUSTOM_CSS}}</style>
+</head>
+<body>
+  <div id="app"{{APP_ATTRS}}>{{BODY}}</div>
+  <script src="{{ASSETS}}/core-text.js?v={{V_CORE_TEXT}}"></script>
+  <script src="{{ASSETS}}/core.js?v={{V_CORE}}"></script>
+  <script src="{{ASSETS}}/app.js?v={{V_JS}}"></script>
+</body>
+</html>

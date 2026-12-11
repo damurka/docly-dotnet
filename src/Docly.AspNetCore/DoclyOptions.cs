@@ -1,0 +1,235 @@
+using Microsoft.AspNetCore.Http;
+
+namespace Docly.AspNetCore;
+
+/// <summary>Configures the API reference page served by <c>MapDocly</c>.</summary>
+public sealed class DoclyOptions
+{
+    /// <summary>Page and sidebar title.</summary>
+    public string Title { get; set; } = "API Reference";
+
+    /// <summary>
+    /// Route of the OpenAPI JSON. <c>{documentName}</c> is replaced with each document name.
+    /// Default matches .NET 9 <c>MapOpenApi()</c>. For Swashbuckle use <c>/swagger/{documentName}/swagger.json</c>.
+    /// </summary>
+    public string OpenApiRoutePattern { get; set; } = "/openapi/{documentName}.json";
+
+    /// <summary>OpenAPI document names. The first is shown by default; more than one shows a version picker.</summary>
+    public IList<string> DocumentNames { get; } = new List<string> { "v1" };
+
+    /// <summary>The built-in color presets accepted by <see cref="ThemePreset"/>.</summary>
+    public static IReadOnlyList<string> ThemePresets { get; } =
+        new[] { "default", "purple", "ocean", "forest", "solarized", "sunset", "mono" };
+
+    /// <summary>
+    /// Color preset, each with a light and a dark variant: <c>default</c>, <c>purple</c>, <c>ocean</c>,
+    /// <c>forest</c>, <c>solarized</c>, <c>sunset</c> or <c>mono</c>. <see cref="AccentColor"/> and
+    /// <see cref="CustomCss"/> still override it.
+    /// </summary>
+    public string ThemePreset { get; set; } = "default";
+
+    /// <summary>Accent color used for links, active items and buttons (any CSS color). Defaults to the preset's accent.</summary>
+    public string? AccentColor { get; set; }
+
+    /// <summary>Starting light/dark mode: <c>light</c>, <c>dark</c> or <c>system</c>.</summary>
+    public string Theme { get; set; } = "system";
+
+    /// <summary>Links shown as buttons on the right of the header, before the built-in controls.</summary>
+    public IList<DoclyHeaderLink> HeaderLinks { get; } = new List<DoclyHeaderLink>();
+
+    /// <summary>Links in the "Help" menu on the right of the guides' tab row, such as support or status pages.</summary>
+    public IList<DoclyLink> HelpLinks { get; } = new List<DoclyLink>();
+
+    /// <summary>"Sign in" link on the right of the header. Hidden once <see cref="Personalize"/> returns a user.</summary>
+    public string? SignInUrl { get; set; }
+
+    /// <summary>"Create account" link next to <see cref="SignInUrl"/>.</summary>
+    public string? SignUpUrl { get; set; }
+
+    /// <summary>
+    /// Languages the docs are available in; the first is the default. Others are served under <c>{docs}/{code}</c>
+    /// with the interface translated (French, German, Spanish, Portuguese and Japanese are built in) and
+    /// guides read from <c>{GuidesPath}/{code}/</c>, falling back to the default language's page.
+    /// A picker at the bottom of the sidebar switches between them.
+    /// </summary>
+    public IList<DoclyLocale> Locales { get; } = new List<DoclyLocale>();
+
+    /// <summary>Interface text overrides by locale code and key, e.g. <c>["fr"] = { ["onThisPage"] = "Sur cette page" }</c>.
+    /// Keys are listed in <c>ui/core-text.js</c>; this also adds languages that aren't built in.</summary>
+    public IDictionary<string, IDictionary<string, string>> Strings { get; } = new Dictionary<string, IDictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Optional logo image URL shown in the top bar.</summary>
+    public string? LogoUrl { get; set; }
+
+    /// <summary>Generated code sample languages, in order: curl, csharp, javascript, python, go, java, php, ruby (all by default).
+    /// Hand-written samples in the spec (<c>x-codeSamples</c>) add their own languages and SDK variants.</summary>
+    public IList<string> Languages { get; } = new List<string> { "curl", "csharp", "javascript", "python", "go", "java", "php", "ruby" };
+
+    /// <summary>Show the try-it console. Turn off for read-only docs.</summary>
+    public bool EnableTryIt { get; set; } = true;
+
+    /// <summary>
+    /// Where the try-it console lives: <c>right</c> (a drawer over the page) or <c>bottom</c>
+    /// (the Workbench: a resizable panel docked under the page with an API Explorer and an
+    /// Inspector that logs every request sent from the docs).
+    /// </summary>
+    public string TryItPosition { get; set; } = "right";
+
+    /// <summary>
+    /// Turns on "Ask AI": an endpoint (site-relative or absolute) that answers questions about the API.
+    /// The page POSTs JSON <c>{ question, context: { label, markdown } | null, history: [{ role, content }], api: { title, document } }</c>
+    /// and accepts either JSON <c>{ "answer": "…" }</c> or streamed <c>text/plain</c>, rendered as Markdown.
+    /// Protect and rate-limit the endpoint yourself; it's called from the browser.
+    /// </summary>
+    public string? AskAiEndpoint { get; set; }
+
+    /// <summary>Let readers answer Ask AI questions with their own model (Anthropic, OpenAI or an OpenAI-compatible API). They
+    /// enter the provider, model and key in the panel; the key stays in their browser and goes only to that provider. Shows Ask AI
+    /// even without <see cref="AskAiEndpoint"/>.</summary>
+    public bool AskAiOwnModel { get; set; }
+
+    /// <summary>"Open in ChatGPT" and "Open in Claude" on each guide page, which open the chat with the page's Markdown.</summary>
+    public bool OpenInAi { get; set; }
+
+    /// <summary>
+    /// Shows "Was this page helpful?" at the bottom of guide pages. The browser POSTs JSON
+    /// <c>{ page, url, helpful, locale }</c> to this endpoint (site-relative or absolute); store it however you like.
+    /// </summary>
+    public string? FeedbackEndpoint { get; set; }
+
+    /// <summary>Where guides appear in URLs: <c>guides</c> (the default, <c>{docs}/guides/…</c>), or <c>""</c> to put them at the
+    /// root, for a documentation site (<c>{docs}/getting-started/…</c>, with the root <c>index.md</c> as the home page).</summary>
+    public string GuidesRoute { get; set; } = "guides";
+
+    /// <summary>Give the default locale its prefix too (<c>/en/…</c> as well as <c>/fr/…</c>); addresses without one redirect to
+    /// the default locale. Guides may then keep the default locale's pages in their own folder (<c>en/</c>).</summary>
+    public bool PrefixDefaultLocale { get; set; }
+
+    /// <summary>Let guides include raw HTML blocks (a block that starts with a tag). Only for guides you trust.</summary>
+    public bool AllowHtml { get; set; }
+
+    /// <summary>Where a guide page lists its sections: <c>"aside"</c> (an "On this page" column on the right, the default) or
+    /// <c>"sidebar"</c> (its main sections, the ## headings, also under the page's own entry in the left sidebar).</summary>
+    public string TocPlacement { get; set; } = "aside";
+
+    /// <summary>How a response that is a named object is shown in a large spec (split into pages): <c>"link"</c> ("Returns the
+    /// Customer object", linking to its page, the default) or <c>"inline"</c> (its attributes under the response, as small
+    /// specs always show them).</summary>
+    public string ResponseObjects { get; set; } = "link";
+
+    /// <summary>How an endpoint's answers are shown: <c>"list"</c> (a Responses list, every status code, the default) or
+    /// <c>"returns"</c> (Stripe's: a Returns section for the success answer, naming and linking its object - "Returns the
+    /// Customer object." - and the other status codes, if any, under Responses).</summary>
+    public string Responses { get; set; } = "list";
+
+    /// <summary>Where the browser loads Mermaid from, for <c>```mermaid</c> diagrams (only on pages that have one). Default: a pinned
+    /// jsDelivr copy; <c>""</c> leaves the diagram source as it is.</summary>
+    public string? MermaidUrl { get; set; }
+
+    /// <summary>A documentation site without an API of its own (<see cref="GuidesOnly"/>) links its API menu here, e.g. the
+    /// reference the API serves.</summary>
+    public string? ApiReferenceUrl { get; set; }
+
+    /// <summary>Instructions for AI agents, in Markdown, near the top of llms.txt: which endpoints to prefer, what's
+    /// deprecated, how to get started (Stripe's "Instructions for Large Language Model Agents").</summary>
+    public string? LlmsInstructions { get; set; }
+
+    /// <summary>The <c>Content-Signal</c> line of robots.txt: the site's terms for AI use, for example
+    /// <c>ai-train=no, search=yes, ai-input=yes</c>. None by default.</summary>
+    public string? ContentSignal { get; set; }
+
+    /// <summary>Folder (relative to the content root) of images and other files the guides use, served at the same paths below
+    /// the docs, e.g. <c>wwwroot/docs</c>.</summary>
+    public string? PublicPath { get; set; }
+
+    /// <summary>Serve guides only, with no API reference of this app's own (a documentation site). See <see cref="ApiReferenceUrl"/>.</summary>
+    public bool GuidesOnly { get; set; }
+
+    /// <summary>Defaults for the OAuth2 / OpenID Connect Authorize dialog.</summary>
+    public DoclyOAuthOptions OAuth { get; } = new();
+
+    /// <summary>Overrides the server URL used in samples and try-it. Defaults to the spec's first server, then the current host.</summary>
+    public string? ServerUrl { get; set; }
+
+    /// <summary>Extra CSS appended to the page, e.g. to override CSS variables.</summary>
+    public string? CustomCss { get; set; }
+
+    /// <summary>
+    /// Folder of Markdown guides (relative to the content root), served under <c>{docs}/guides</c>.
+    /// Sub-folders become sidebar sections; front matter sets <c>title</c>, <c>description</c> and <c>order</c>.
+    /// Link to API sections with <c>[text](api:operationId)</c> and to objects with <c>[text](schema:Name)</c>.
+    /// </summary>
+    public string? GuidesPath { get; set; }
+
+    /// <summary>Markdown changelog (relative to the content root), shown at <c>{docs}/changelog</c> above the automatic
+    /// diff between <see cref="DocumentNames"/>. With two or more documents the diff appears even without this file.</summary>
+    public string? ChangelogPath { get; set; }
+
+    /// <summary>
+    /// Values for the signed-in reader, served at <c>{docs}/_me</c>: return
+    /// <c>new { user = new { name }, auth = new Dictionary&lt;string, string&gt; { ["Bearer"] = key }, values = new { customer = "cus_…" } }</c>
+    /// (or <c>null</c> for anonymous readers). Their credentials fill Authorize and try-it and appear in code samples.
+    /// </summary>
+    public Func<HttpContext, Task<object?>>? Personalize { get; set; }
+
+    /// <summary>Like <see cref="Personalize"/>, but an endpoint of your own that returns the same JSON.</summary>
+    public string? PersonalizeEndpoint { get; set; }
+
+    /// <summary>Public origin used in canonical links, the sitemap and <c>llms.txt</c>, e.g. <c>https://docs.acme.dev</c>.
+    /// Defaults to the request's scheme and host.</summary>
+    public string? SiteUrl { get; set; }
+
+    /// <summary>One page per resource instead of one long page. Default: automatic (on above 150 operations).</summary>
+    public bool? SplitPages { get; set; }
+
+    /// <summary>Render pages on the server so search engines, AI tools and readers without JavaScript get the content. Default on.</summary>
+    public bool ServerRendering { get; set; } = true;
+
+    /// <summary>How long loaded specs, guides and rendered pages are reused. Default one minute; <see cref="TimeSpan.Zero"/> disables caching.</summary>
+    public TimeSpan CacheDuration { get; set; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// Supplies the OpenAPI document (JSON or YAML text) for a document name, instead of Docly reading
+    /// <see cref="OpenApiRoutePattern"/>. Docly then serves it to the browser at <c>{docs}/_spec/{name}.json</c>.
+    /// </summary>
+    public Func<HttpContext, string, Task<string?>>? SpecProvider { get; set; }
+
+    public DoclyOptions WithTitle(string title) { Title = title; return this; }
+    public DoclyOptions WithResponseObjectsInline() { ResponseObjects = "inline"; return this; }
+    public DoclyOptions WithReturnsSection() { Responses = "returns"; return this; }
+    public DoclyOptions WithAccentColor(string color) { AccentColor = color; return this; }
+    public DoclyOptions WithThemePreset(string preset) { ThemePreset = preset; return this; }
+    public DoclyOptions AddHeaderLink(string text, string url, bool primary = false) { HeaderLinks.Add(new DoclyHeaderLink(text, url, primary)); return this; }
+    public DoclyOptions AddHelpLink(string text, string url) { HelpLinks.Add(new DoclyLink(text, url)); return this; }
+    public DoclyOptions WithSignIn(string signInUrl, string? signUpUrl = null) { SignInUrl = signInUrl; SignUpUrl = signUpUrl; return this; }
+    public DoclyOptions AddLocale(string code, string? name = null) { Locales.Add(new DoclyLocale(code, name ?? DoclyLocale.NameOf(code))); return this; }
+    public DoclyOptions WithOpenApiRoutePattern(string pattern) { OpenApiRoutePattern = pattern; return this; }
+    public DoclyOptions WithAskAi(string endpoint) { AskAiEndpoint = endpoint; return this; }
+    public DoclyOptions WithFeedback(string endpoint) { FeedbackEndpoint = endpoint; return this; }
+    public DoclyOptions WithLlmsInstructions(string markdown) { LlmsInstructions = markdown; return this; }
+    public DoclyOptions WithContentSignal(string signal) { ContentSignal = signal; return this; }
+    public DoclyOptions WithTryItPosition(string position) { TryItPosition = position; return this; }
+    public DoclyOptions WithOAuth(string clientId, params string[] scopes) { OAuth.ClientId = clientId; OAuth.Scopes.Clear(); foreach (var s in scopes) OAuth.Scopes.Add(s); return this; }
+    public DoclyOptions WithGuides(string path) { GuidesPath = path; return this; }
+    public DoclyOptions WithChangelog(string path) { ChangelogPath = path; return this; }
+    public DoclyOptions WithPersonalization(Func<HttpContext, Task<object?>> personalize) { Personalize = personalize; return this; }
+    public DoclyOptions WithPersonalization(Func<HttpContext, object?> personalize) { Personalize = ctx => Task.FromResult(personalize(ctx)); return this; }
+    public DoclyOptions WithSiteUrl(string url) { SiteUrl = url; return this; }
+    public DoclyOptions WithSpecProvider(Func<HttpContext, string, Task<string?>> provider) { SpecProvider = provider; return this; }
+    public DoclyOptions WithDocuments(params string[] names) { DocumentNames.Clear(); foreach (var n in names) DocumentNames.Add(n); return this; }
+    public DoclyOptions WithLanguages(params string[] languages) { Languages.Clear(); foreach (var l in languages) Languages.Add(l); return this; }
+}
+
+public sealed record DoclyHeaderLink(string Text, string Url, bool Primary = false);
+public sealed record DoclyLink(string Text, string Url);
+public sealed record DoclyLocale(string Code, string Name)
+{
+    private static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["en"] = "English", ["fr"] = "Français", ["de"] = "Deutsch", ["es"] = "Español", ["pt"] = "Português", ["ja"] = "日本語",
+        ["it"] = "Italiano", ["nl"] = "Nederlands", ["pl"] = "Polski", ["sv"] = "Svenska", ["tr"] = "Türkçe", ["ko"] = "한국어",
+        ["zh"] = "中文", ["zh-hans"] = "简体中文", ["zh-hant"] = "繁體中文", ["pt-br"] = "Português (Brasil)",
+    };
+    public static string NameOf(string code) =>
+        Names.TryGetValue(code, out var n) ? n : Names.TryGetValue(code.Split('-')[0], out n) ? n : code;
+}
