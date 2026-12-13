@@ -41,6 +41,21 @@ app.MapDocly("/docs", o =>
 });
 ```
 
+### Analytics
+
+```csharp
+// Google Analytics
+app.MapDocly(o => o.WithAnalytics("G-XXXXXXXXXX"));
+
+// Plausible
+app.MapDocly(o => o.WithAnalytics(
+    "https://plausible.io/js/script.js",
+    new Dictionary<string, string> { ["data-domain"] = "docs.example.com" }));
+
+// Simple Analytics — just a URL
+app.MapDocly(o => o.WithAnalytics("https://scripts.simpleanalyticscdn.com/latest.js"));
+```
+
 ## Documentation
 
 See the full options reference in the [npm package README](https://github.com/damurka/docly-js).

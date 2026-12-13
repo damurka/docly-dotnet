@@ -155,6 +155,15 @@ public sealed class DoclyOptions
     public string? CustomCss { get; set; }
 
     /// <summary>
+    /// Analytics script: a Google Analytics measurement ID (<c>"G-XXXXXXXXXX"</c>), a script URL, or a
+    /// <see cref="DoclyAnalytics"/> with a <c>Src</c> and data attributes. Docly generates the <c>&lt;script&gt;</c> tag.
+    /// </summary>
+    public object? Analytics { get; set; }
+
+    /// <summary>Raw HTML injected into <c>&lt;head&gt;</c> for scripts that <see cref="Analytics"/> doesn't cover.</summary>
+    public string? HeadScripts { get; set; }
+
+    /// <summary>
     /// Folder of Markdown guides (relative to the content root), served under <c>{docs}/guides</c>.
     /// Sub-folders become sidebar sections; front matter sets <c>title</c>, <c>description</c> and <c>order</c>.
     /// Link to API sections with <c>[text](api:operationId)</c> and to objects with <c>[text](schema:Name)</c>.
@@ -218,10 +227,15 @@ public sealed class DoclyOptions
     public DoclyOptions WithSpecProvider(Func<HttpContext, string, Task<string?>> provider) { SpecProvider = provider; return this; }
     public DoclyOptions WithDocuments(params string[] names) { DocumentNames.Clear(); foreach (var n in names) DocumentNames.Add(n); return this; }
     public DoclyOptions WithLanguages(params string[] languages) { Languages.Clear(); foreach (var l in languages) Languages.Add(l); return this; }
+    public DoclyOptions WithAnalytics(string srcOrGaId) { Analytics = srcOrGaId; return this; }
+    public DoclyOptions WithAnalytics(string src, IDictionary<string, string> attributes) { Analytics = new DoclyAnalytics(src, attributes); return this; }
+    public DoclyOptions WithHeadScripts(string html) { HeadScripts = html; return this; }
 }
 
 public sealed record DoclyHeaderLink(string Text, string Url, bool Primary = false);
 public sealed record DoclyLink(string Text, string Url);
+public sealed record DoclyAnalytics(string Src, IDictionary<string, string> Attributes);
+
 public sealed record DoclyLocale(string Code, string Name)
 {
     private static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase)

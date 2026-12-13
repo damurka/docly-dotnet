@@ -149,6 +149,13 @@ public static class DoclyEndpointRouteBuilderExtensions
                 template = ReadText("index.html"),
                 assets = new { @base = root + "/_assets", versions = Served.Keys.ToDictionary(k => k, Version) },
                 customCss = options.CustomCss ?? string.Empty,
+                analytics = options.Analytics switch
+                {
+                    string s => (object)s,
+                    DoclyAnalytics a => a.Attributes.Concat(new[] { KeyValuePair.Create("src", a.Src) }).ToDictionary(p => p.Key, p => p.Value),
+                    _ => null!
+                },
+                headScripts = options.HeadScripts ?? string.Empty,
             };
             var key = string.Join("|", doc, path.Locale, path.Route, format, root, origin, siteUrl, DoclyContent.Hash(specText),
                 DoclyContent.Hash(specs is null ? null : JsonSerializer.Serialize(specs, Json)),
