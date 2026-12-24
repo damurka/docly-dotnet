@@ -795,6 +795,7 @@ input[type="file"].input, input[type="file"].wb-input { padding: 6px 8px; font-s
 .page-footer ul { display: grid; gap: 10px; margin: 48px 0 0; padding: 0; list-style: none; }
 .page-footer li { display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: 14px; }
 .page-footer svg { width: 15px; height: 15px; flex: none; color: var(--text-faint); }
+.powered-by { margin: 24px 0 0; color: var(--text-muted); font-size: 13px; }
 .ref-footer { border-bottom: 0; }
 .ref-footer .page-footer ul { margin-top: 8px; }
 

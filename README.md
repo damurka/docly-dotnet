@@ -3,59 +3,56 @@
 [![NuGet](https://img.shields.io/nuget/v/Docly.AspNetCore)](https://www.nuget.org/packages/Docly.AspNetCore)
 [![license](https://img.shields.io/badge/license-Elastic--2.0-blue)](https://github.com/damurka/docly-dotnet/blob/master/LICENSE)
 
-A three-column, interactive API reference for ASP.NET Core. Server-rendered documentation for any OpenAPI document.
+API documentation for ASP.NET Core, from your app's OpenAPI document. Supports .NET 8, 9 and 10.
 
-- **Three-column layout** with Cmd+K search, generated code samples and a try-it console.
-- **Guides and changelog** in Markdown, with tabs, callouts, steps, diagrams and maths.
-- **AI-ready:** `.md` for every page, `llms.txt`, agent skills and `sitemap.xml`.
-- **Languages:** translated guides and interface, with a language picker.
-- **Accounts:** OAuth2 with PKCE, and personalised keys for signed-in readers.
+**[Documentation](https://docly.damurka.com/get-started/aspnet-core)** · **[Example](https://docly.damurka.com/example)**
 
-The JavaScript host is [`@damurka/docly`](https://github.com/damurka/docly-js) on npm. Both run the same renderer, so they produce identical pages from the same options.
+- API reference with code samples in eight languages and a try-it console
+- Markdown guides with tabs, steps, diagrams and maths
+- Search, themes, translations and a changelog
+- Markdown and `llms.txt` for AI tools
+
+## Install
 
 ```bash
 dotnet add package Docly.AspNetCore
 ```
 
-## Quick start
+## Use
 
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
-var app = builder.Build();
+builder.Services.AddOpenApi();
 
+var app = builder.Build();
 app.MapOpenApi();
 app.MapDocly();
 
 app.Run();
 ```
 
-## Options
+Open `/docs`. On .NET 8, see [how to use it with Swashbuckle](https://docly.damurka.com/get-started/aspnet-core).
+
+Set options in `MapDocly`:
 
 ```csharp
-app.MapDocly("/docs", o =>
-{
-    o.Title = "Acme API";
-    o.ThemePreset = "ocean";
-    o.GuidesPath = "docs/guides";
-    o.ChangelogPath = "docs/CHANGELOG.md";
-});
+app.MapDocly("/docs", o => o
+    .WithTitle("Acme API")
+    .WithThemePreset("ocean")
+    .WithGuides("docs/guides"));
 ```
 
-### Analytics
+## Learn more
 
-```csharp
-// Google Analytics
-app.MapDocly(o => o.WithAnalytics("G-XXXXXXXXXX"));
+- [ASP.NET Core guide](https://docly.damurka.com/get-started/aspnet-core)
+- [All .NET options](https://docly.damurka.com/configure/options-dotnet)
+- [Document an API](https://docly.damurka.com/api)
+- [Write guides](https://docly.damurka.com/writing)
+- [Authorization](https://docly.damurka.com/api/authorization)
+- [Changelog](https://docly.damurka.com/changelog)
 
-// Plausible
-app.MapDocly(o => o.WithAnalytics(
-    "https://plausible.io/js/script.js",
-    new Dictionary<string, string> { ["data-domain"] = "docs.example.com" }));
+For JavaScript, static sites and R packages, use [`@damurka/docly`](https://github.com/damurka/docly-js).
 
-// Simple Analytics — just a URL
-app.MapDocly(o => o.WithAnalytics("https://scripts.simpleanalyticscdn.com/latest.js"));
-```
+## License
 
-## Documentation
-
-See the full options reference in the [npm package README](https://github.com/damurka/docly-js).
+[Elastic License 2.0](https://github.com/damurka/docly-dotnet/blob/master/LICENSE)
