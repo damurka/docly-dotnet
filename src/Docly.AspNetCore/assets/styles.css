@@ -179,7 +179,7 @@ a.header-link.header-icon:hover { background: var(--bg-hover); color: var(--text
 .guide-body .icon { width: 1.1em; height: 1.1em; vertical-align: -.18em; }
 .guide-body .card-icon .icon { width: 20px; height: 20px; }
 .guide-body .callout-icon .icon { width: 20px; height: 20px; }
-:root[data-theme="dark"] img[src$="#light"], :root:not([data-theme="dark"]) img[src$="#dark"] { display: none; }
+:root[data-theme="dark"] img[src$="#light"]:not(.theme-keep), :root:not([data-theme="dark"]) img[src$="#dark"]:not(.theme-keep), img.theme-wait { display: none !important; }
 .icon-btn { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--text-muted); }
 .icon-btn:hover { background: var(--bg-hover); color: var(--text); }
 .icon-btn svg { width: 18px; height: 18px; }
