@@ -1,7 +1,7 @@
 # Docly.AspNetCore
 
 [![NuGet](https://img.shields.io/nuget/v/Docly.AspNetCore)](https://www.nuget.org/packages/Docly.AspNetCore)
-[![license](https://img.shields.io/badge/license-Elastic--2.0-blue)](https://github.com/damurka/docly-dotnet/blob/master/LICENSE)
+[![license](https://img.shields.io/badge/license-Elastic--2.0-blue)](https://github.com/damurka/docly-dotnet/blob/main/LICENSE)
 
 API documentation for ASP.NET Core, from your app's OpenAPI document. Supports .NET 8, 9 and 10.
 
@@ -55,4 +55,4 @@ For JavaScript, static sites and R packages, use [`@damurka/docly`](https://gith
 
 ## License
 
-[Elastic License 2.0](https://github.com/damurka/docly-dotnet/blob/master/LICENSE)
+[Elastic License 2.0](https://github.com/damurka/docly-dotnet/blob/main/LICENSE)
