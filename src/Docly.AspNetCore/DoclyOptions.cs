@@ -124,7 +124,7 @@ public sealed class DoclyOptions
     public string ResponseObjects { get; set; } = "link";
 
     /// <summary>How an endpoint's answers are shown: <c>"list"</c> (a Responses list, every status code, the default) or
-    /// <c>"returns"</c> (Stripe's: a Returns section for the success answer, naming and linking its object - "Returns the
+    /// <c>"returns"</c> (a Returns section for the success answer, naming and linking its object - "Returns the
     /// Customer object." - and the other status codes, if any, under Responses).</summary>
     public string Responses { get; set; } = "list";
 
@@ -137,7 +137,7 @@ public sealed class DoclyOptions
     public string? ApiReferenceUrl { get; set; }
 
     /// <summary>Instructions for AI agents, in Markdown, near the top of llms.txt: which endpoints to prefer, what's
-    /// deprecated, how to get started (Stripe's "Instructions for Large Language Model Agents").</summary>
+    /// deprecated, how to get started.</summary>
     public string? LlmsInstructions { get; set; }
 
     /// <summary>The <c>Content-Signal</c> line of robots.txt: the site's terms for AI use, for example
@@ -194,6 +194,18 @@ public sealed class DoclyOptions
     /// Defaults to the request's scheme and host.</summary>
     public string? SiteUrl { get; set; }
 
+    /// <summary>Old addresses and where they lead now, below the docs: <c>["/setup"] = "/guides/install"</c>.
+    /// A guide can also list its own old addresses in its front matter, as <c>redirect_from</c>.</summary>
+    public IDictionary<string, string> Redirects { get; } = new Dictionary<string, string>();
+
+    /// <summary>Where guides are edited, with <c>{path}</c> for the file's path, e.g.
+    /// <c>https://github.com/acme/docs/edit/main/guides/{path}</c>. Adds "Edit this page" to each guide.</summary>
+    public string? EditUrl { get; set; }
+
+    /// <summary>The picture shown when a page is shared (PNG or JPG, 1200 × 630): an address, or a path on this site.
+    /// A guide's <c>image</c> in its front matter replaces it.</summary>
+    public string? SocialImage { get; set; }
+
     /// <summary>One page per resource instead of one long page. Default: automatic (on above 150 operations).</summary>
     public bool? SplitPages { get; set; }
 
@@ -229,6 +241,9 @@ public sealed class DoclyOptions
     public DoclyOptions WithChangelog(string path) { ChangelogPath = path; return this; }
     public DoclyOptions WithPersonalization(Func<HttpContext, Task<object?>> personalize) { Personalize = personalize; return this; }
     public DoclyOptions WithPersonalization(Func<HttpContext, object?> personalize) { Personalize = ctx => Task.FromResult(personalize(ctx)); return this; }
+    public DoclyOptions AddRedirect(string from, string to) { Redirects[from] = to; return this; }
+    public DoclyOptions WithEditUrl(string url) { EditUrl = url; return this; }
+    public DoclyOptions WithSocialImage(string url) { SocialImage = url; return this; }
     public DoclyOptions WithSiteUrl(string url) { SiteUrl = url; return this; }
     public DoclyOptions WithSpecProvider(Func<HttpContext, string, Task<string?>> provider) { SpecProvider = provider; return this; }
     public DoclyOptions WithDocuments(params string[] names) { DocumentNames.Clear(); foreach (var n in names) DocumentNames.Add(n); return this; }

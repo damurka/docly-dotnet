@@ -15,8 +15,8 @@ internal static class DoclyRenderer
     private static readonly ConcurrentBag<Engine> Pool = new();
     private static readonly Lazy<string> Source = new(() => Read("core-text.js") + "\n" + Read("core.js"));
 
-    internal sealed record Document(int Status, string Html, string Title);
-    internal sealed record Text(int Status, string Type, string Body);
+    internal sealed record Document(int Status, string Html, string Title, string? Location = null);
+    internal sealed record Text(int Status, string Type, string Body, string? Location = null);
     internal sealed record PathInfo(string? Locale, string? Document, string Route, string Format);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

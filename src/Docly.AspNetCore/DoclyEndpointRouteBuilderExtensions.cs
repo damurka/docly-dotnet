@@ -156,6 +156,8 @@ public static class DoclyEndpointRouteBuilderExtensions
                     _ => null!
                 },
                 headScripts = options.HeadScripts ?? string.Empty,
+                redirects = options.Redirects.Count > 0 ? options.Redirects : null,
+                socialImage = options.SocialImage,
             };
             var key = string.Join("|", doc, path.Locale, path.Route, format, root, origin, siteUrl, DoclyContent.Hash(specText),
                 DoclyContent.Hash(specs is null ? null : JsonSerializer.Serialize(specs, Json)),
@@ -166,12 +168,28 @@ public static class DoclyEndpointRouteBuilderExtensions
             {
                 if (specText is null) return Results.Text("Couldn't load the OpenAPI document.", "text/plain; charset=utf-8", Encoding.UTF8, StatusCodes.Status503ServiceUnavailable);
                 var text = (await content.Rendered(key, () => DoclyRenderer.RenderText(input, format)))!;
+                if (text.Location is not null) return Moved(ctx, text.Location, negotiated ? "" : ".md");
                 return Results.Text(text.Body, text.Type, Encoding.UTF8, text.Status);
             }
             var page = (await content.Rendered(key, () => DoclyRenderer.RenderDocument(input)))!;
+            if (page.Location is not null) return Moved(ctx, page.Location);
             if (page.Status == StatusCodes.Status404NotFound) ctx.Response.Headers.Remove("Link");
             return Results.Text(page.Html, "text/html; charset=utf-8", Encoding.UTF8, specText is null ? StatusCodes.Status200OK : page.Status);
         }
+    }
+
+    /// <summary>To a page's new address, its query kept. Browsers ask again each time, so a redirect can be changed.</summary>
+    private static IResult Moved(HttpContext ctx, string to, string extension = "")
+    {
+        ctx.Response.Headers.Remove("Link");
+        var at = to.IndexOf('#');
+        var (path, hash) = at < 0 ? (to, "") : (to[..at], to[at..]);
+        var elsewhere = System.Text.RegularExpressions.Regex.IsMatch(path, "^([a-z][a-z0-9+.-]*:|//)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (!elsewhere && !path.Contains('?')) path = extension.Length > 0 ? path.TrimEnd('/') + extension : path;
+        var query = ctx.Request.QueryString.Value ?? "";
+        if (query.Length > 1 && path.Contains('?')) query = "&" + query[1..];
+        ctx.Response.Headers.Location = path + query + hash;
+        return Results.StatusCode(StatusCodes.Status301MovedPermanently);
     }
 
     internal static bool PrefersMarkdown(string? accept)
@@ -220,6 +238,7 @@ public static class DoclyEndpointRouteBuilderExtensions
         responseObjects = options.ResponseObjects == "inline" ? "inline" : "link",
         responses = options.Responses == "returns" ? "returns" : "list",
         mermaidUrl = options.MermaidUrl,
+        editUrl = options.EditUrl,
         apiReferenceUrl = options.ApiReferenceUrl,
         llmsInstructions = options.LlmsInstructions,
         contentSignal = options.ContentSignal,
