@@ -61,6 +61,9 @@ public sealed class DoclyOptions
     /// <summary>Optional logo image URL shown in the top bar.</summary>
     public string? LogoUrl { get; set; }
 
+    /// <summary>The browser tab's icon. Without it, <see cref="LogoUrl"/> is used.</summary>
+    public string? FaviconUrl { get; set; }
+
     /// <summary>Generated code sample languages, in order: curl, csharp, javascript, python, go, java, php, ruby (all by default).
     /// Hand-written samples in the spec (<c>x-codeSamples</c>) add their own languages and SDK variants.</summary>
     public IList<string> Languages { get; } = new List<string> { "curl", "csharp", "javascript", "python", "go", "java", "php", "ruby" };
@@ -111,6 +114,9 @@ public sealed class DoclyOptions
     /// <summary>Where a guide page lists its sections: <c>"aside"</c> (an "On this page" column on the right, the default) or
     /// <c>"sidebar"</c> (its main sections, the ## headings, also under the page's own entry in the left sidebar).</summary>
     public string TocPlacement { get; set; } = "aside";
+
+    /// <summary>Links to the previous and next guide at the end of each one. On by default.</summary>
+    public bool PageLinks { get; set; } = true;
 
     /// <summary>How a response that is a named object is shown in a large spec (split into pages): <c>"link"</c> ("Returns the
     /// Customer object", linking to its page, the default) or <c>"inline"</c> (its attributes under the response, as small
@@ -208,7 +214,7 @@ public sealed class DoclyOptions
     public DoclyOptions WithReturnsSection() { Responses = "returns"; return this; }
     public DoclyOptions WithAccentColor(string color) { AccentColor = color; return this; }
     public DoclyOptions WithThemePreset(string preset) { ThemePreset = preset; return this; }
-    public DoclyOptions AddHeaderLink(string text, string url, bool primary = false) { HeaderLinks.Add(new DoclyHeaderLink(text, url, primary)); return this; }
+    public DoclyOptions AddHeaderLink(string text, string url, bool primary = false, string? icon = null) { HeaderLinks.Add(new DoclyHeaderLink(text, url, primary, icon)); return this; }
     public DoclyOptions AddHelpLink(string text, string url) { HelpLinks.Add(new DoclyLink(text, url)); return this; }
     public DoclyOptions WithSignIn(string signInUrl, string? signUpUrl = null) { SignInUrl = signInUrl; SignUpUrl = signUpUrl; return this; }
     public DoclyOptions AddLocale(string code, string? name = null) { Locales.Add(new DoclyLocale(code, name ?? DoclyLocale.NameOf(code))); return this; }
@@ -232,7 +238,12 @@ public sealed class DoclyOptions
     public DoclyOptions WithHeadScripts(string html) { HeadScripts = html; return this; }
 }
 
-public sealed record DoclyHeaderLink(string Text, string Url, bool Primary = false);
+/// <summary>A link in the header.</summary>
+/// <param name="Text">What the link says.</param>
+/// <param name="Url">Where it goes.</param>
+/// <param name="Primary">Shows it as a filled button.</param>
+/// <param name="Icon">An icon's name ("github", "npm"…). The link is then the icon alone, unless it's primary.</param>
+public sealed record DoclyHeaderLink(string Text, string Url, bool Primary = false, string? Icon = null);
 public sealed record DoclyLink(string Text, string Url);
 public sealed record DoclyAnalytics(string Src, IDictionary<string, string> Attributes);
 
