@@ -3,7 +3,7 @@
 [![NuGet](https://img.shields.io/nuget/v/Docly.AspNetCore)](https://www.nuget.org/packages/Docly.AspNetCore)
 [![license](https://img.shields.io/badge/license-Elastic--2.0-blue)](https://github.com/damurka/docly-dotnet/blob/main/LICENSE)
 
-API documentation for ASP.NET Core, from your app's OpenAPI document. Supports .NET 8, 9 and 10.
+Docly is a free tool that adds a documentation site to your ASP.NET Core app, from its OpenAPI document and your Markdown files. It supports .NET 8, 9 and 10, and doesn't need Node.js.
 
 **[Documentation](https://docly.damurka.com/get-started/aspnet-core)** · **[Example](https://docly.damurka.com/example)**
 
@@ -11,6 +11,12 @@ API documentation for ASP.NET Core, from your app's OpenAPI document. Supports .
 - Markdown guides with tabs, steps, diagrams and maths
 - Search, themes, translations and a changelog
 - Markdown and `llms.txt` for AI tools
+
+## Why Docly
+
+Your docs come from the files you already keep, so there's no second copy to go out of date. The reference, guides and changelog are on one site, with one search. There's no account and no service: the docs run in your app.
+
+[More about Docly, and when to choose something else](https://docly.damurka.com/get-started/about)
 
 ## Install
 
@@ -53,6 +59,10 @@ app.MapDocly("/docs", o => o
 
 For JavaScript, static sites and R packages, use [`@damurka/docly`](https://github.com/damurka/docly-js).
 
+## Who makes it
+
+David Kariuki ([damurka](https://github.com/damurka)). Report a problem or suggest a change in [issues](https://github.com/damurka/docly-dotnet/issues).
+
 ## License
 
-[Elastic License 2.0](https://github.com/damurka/docly-dotnet/blob/main/LICENSE)
+Free to use, at work too, under the [Elastic License 2.0](https://github.com/damurka/docly-dotnet/blob/main/LICENSE). You can't offer Docly itself as a hosted service.
