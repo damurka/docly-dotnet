@@ -57,6 +57,13 @@ public static class DoclyEndpointRouteBuilderExtensions
         var group = endpoints.MapGroup(basePath);
         group.ExcludeFromDescription();
 
+        // A browser takes each file as the type it is sent as, never as a script it only looks like.
+        group.AddEndpointFilter((context, next) =>
+        {
+            context.HttpContext.Response.Headers.XContentTypeOptions = "nosniff";
+            return next(context);
+        });
+
         group.MapGet("/_assets/{file}", (HttpContext ctx, string file) => ServeAsset(ctx, file));
 
         group.MapGet("/oauth2-redirect", (HttpContext ctx) =>
@@ -106,7 +113,7 @@ public static class DoclyEndpointRouteBuilderExtensions
             }
             if (options.PrefixDefaultLocale && options.Locales.Count > 0 && path.Locale is null)
             {
-                return Results.Redirect($"{root}/{options.Locales[0].Code}/{rest}{ctx.Request.QueryString}");
+                return Results.Redirect($"{root}/{options.Locales[0].Code}{new PathString("/" + rest).ToUriComponent()}{ctx.Request.QueryString}");
             }
             var format = path.Format;
             var negotiated = format == "html" && PrefersMarkdown(ctx.Request.Headers.Accept.ToString());
@@ -114,7 +121,7 @@ public static class DoclyEndpointRouteBuilderExtensions
             if (format == "html")
             {
                 ctx.Response.Headers.Vary = "Accept";
-                ctx.Response.Headers.Link = $"<{root}{(rest is "" or "/" ? "/index" : "/" + rest.TrimEnd('/'))}.md>; rel=\"alternate\"; type=\"text/markdown\"";
+                ctx.Response.Headers.Link = $"<{root}{(rest is "" or "/" ? "/index" : new PathString("/" + rest.TrimEnd('/')).ToUriComponent())}.md>; rel=\"alternate\"; type=\"text/markdown\"";
             }
             else if (negotiated) ctx.Response.Headers.Vary = "Accept";
             var doc = documents.FirstOrDefault(n => n.Equals(path.Document, StringComparison.OrdinalIgnoreCase)) ?? documents[0];
@@ -167,16 +174,20 @@ public static class DoclyEndpointRouteBuilderExtensions
             if (format != "html")
             {
                 if (specText is null) return Results.Text("Couldn't load the OpenAPI document.", "text/plain; charset=utf-8", Encoding.UTF8, StatusCodes.Status503ServiceUnavailable);
-                var text = (await content.Rendered(key, () => DoclyRenderer.RenderText(input, format)))!;
+                var text = (await content.Rendered(key, () => DoclyRenderer.RenderText(input, format), t => t.Status != StatusCodes.Status404NotFound))!;
                 if (text.Location is not null) return Moved(ctx, text.Location, negotiated ? "" : ".md");
                 return Results.Text(text.Body, text.Type, Encoding.UTF8, text.Status);
             }
-            var page = (await content.Rendered(key, () => DoclyRenderer.RenderDocument(input)))!;
+            // A page that doesn't exist isn't kept: anyone can ask for any number of them.
+            var page = (await content.Rendered(key, () => DoclyRenderer.RenderDocument(input), p => p.Status != StatusCodes.Status404NotFound))!;
             if (page.Location is not null) return Moved(ctx, page.Location);
             if (page.Status == StatusCodes.Status404NotFound) ctx.Response.Headers.Remove("Link");
             return Results.Text(page.Html, "text/html; charset=utf-8", Encoding.UTF8, specText is null ? StatusCodes.Status200OK : page.Status);
         }
     }
+
+    /// <summary>A header can't have letters such as "é" in it.</summary>
+    private static string Ascii(string url) => System.Text.RegularExpressions.Regex.Replace(url, "[^\\x00-\\x7f]+", m => Uri.EscapeDataString(m.Value));
 
     /// <summary>To a page's new address, its query kept. Browsers ask again each time, so a redirect can be changed.</summary>
     private static IResult Moved(HttpContext ctx, string to, string extension = "")
@@ -188,7 +199,7 @@ public static class DoclyEndpointRouteBuilderExtensions
         if (!elsewhere && !path.Contains('?')) path = extension.Length > 0 ? path.TrimEnd('/') + extension : path;
         var query = ctx.Request.QueryString.Value ?? "";
         if (query.Length > 1 && path.Contains('?')) query = "&" + query[1..];
-        ctx.Response.Headers.Location = path + query + hash;
+        ctx.Response.Headers.Location = Ascii(path + query + hash);
         return Results.StatusCode(StatusCodes.Status301MovedPermanently);
     }
 
@@ -273,7 +284,10 @@ public static class DoclyEndpointRouteBuilderExtensions
     private static string? PublicFile(string contentRoot, string folder, string requestPath)
     {
         var rootDir = Path.GetFullPath(Path.Combine(contentRoot, folder));
-        var full = Path.GetFullPath(Path.Combine(rootDir, Uri.UnescapeDataString(requestPath).TrimStart('/', '\\')));
+        var relative = Uri.UnescapeDataString(requestPath).TrimStart('/', '\\');
+        // Files and folders such as .env and .git are never served, except .well-known.
+        if (relative.Split('/', '\\').Any(part => part.StartsWith('.') && part != ".well-known")) return null;
+        var full = Path.GetFullPath(Path.Combine(rootDir, relative));
         var inside = full.StartsWith(rootDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
         return inside && File.Exists(full) ? full : null;
     }

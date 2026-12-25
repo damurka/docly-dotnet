@@ -20,12 +20,12 @@ internal sealed class DoclyContent(DoclyOptions options, string contentRoot)
 
     private Task<T?> Cached<T>(string key, Func<Task<T?>> load) => Cached(_cache, 1000, key, load);
 
-    private async Task<T?> Cached<T>(ConcurrentDictionary<string, (DateTime At, object? Value)> cache, int most, string key, Func<Task<T?>> load)
+    private async Task<T?> Cached<T>(ConcurrentDictionary<string, (DateTime At, object? Value)> cache, int most, string key, Func<Task<T?>> load, Func<T, bool>? keep = null)
     {
         var ttl = options.CacheDuration;
         if (ttl > TimeSpan.Zero && cache.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.At < ttl) return (T?)hit.Value;
         var value = await load();
-        if (ttl > TimeSpan.Zero)
+        if (ttl > TimeSpan.Zero && (keep is null || value is null || keep(value)))
         {
             if (cache.Count >= most)
             {
@@ -37,7 +37,8 @@ internal sealed class DoclyContent(DoclyOptions options, string contentRoot)
         return value;
     }
 
-    public Task<T?> Rendered<T>(string key, Func<T?> render) => Cached("render:" + key, () => Task.FromResult(render()));
+    public Task<T?> Rendered<T>(string key, Func<T?> render, Func<T, bool>? keep = null) =>
+        Cached(_cache, 1000, "render:" + key, () => Task.FromResult(render()), keep);
 
     public static string Hash(string? text) =>
         text is null ? "-" : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
