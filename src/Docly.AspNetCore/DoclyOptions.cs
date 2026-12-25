@@ -218,6 +218,7 @@ public sealed class DoclyOptions
     /// <summary>
     /// Supplies the OpenAPI document (JSON or YAML text) for a document name, instead of Docly reading
     /// <see cref="OpenApiRoutePattern"/>. Docly then serves it to the browser at <c>{docs}/_spec/{name}.json</c>.
+    /// It gets the request, so Docly calls it for every page and keeps nothing: one reader's document is never shown to another.
     /// </summary>
     public Func<HttpContext, string, Task<string?>>? SpecProvider { get; set; }
 

@@ -12,18 +12,27 @@ namespace Docly.AspNetCore;
 /// <summary>Loads the inputs a page needs (OpenAPI documents, guides, changelog) and caches them.</summary>
 internal sealed class DoclyContent(DoclyOptions options, string contentRoot)
 {
-    private static readonly HttpClient Loopback = new() { Timeout = TimeSpan.FromSeconds(10) };
+    // Shared by every reader, so it keeps no cookies and follows redirects itself (FetchLoopback).
+    private static readonly HttpClient Loopback = new(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(10) };
     private readonly ConcurrentDictionary<string, (DateTime At, object? Value)> _cache = new();
+    // Apart from the pages: each reader can have their own copy of a document, and it can be large.
+    private readonly ConcurrentDictionary<string, (DateTime At, object? Value)> _specs = new();
 
-    private async Task<T?> Cached<T>(string key, Func<Task<T?>> load)
+    private Task<T?> Cached<T>(string key, Func<Task<T?>> load) => Cached(_cache, 1000, key, load);
+
+    private async Task<T?> Cached<T>(ConcurrentDictionary<string, (DateTime At, object? Value)> cache, int most, string key, Func<Task<T?>> load)
     {
         var ttl = options.CacheDuration;
-        if (ttl > TimeSpan.Zero && _cache.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.At < ttl) return (T?)hit.Value;
+        if (ttl > TimeSpan.Zero && cache.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.At < ttl) return (T?)hit.Value;
         var value = await load();
         if (ttl > TimeSpan.Zero)
         {
-            if (_cache.Count > 4000) _cache.Clear();
-            _cache[key] = (DateTime.UtcNow, value);
+            if (cache.Count >= most)
+            {
+                foreach (var (old, entry) in cache) if (DateTime.UtcNow - entry.At >= ttl) cache.TryRemove(old, out _);
+                if (cache.Count >= most) cache.Clear();
+            }
+            cache[key] = (DateTime.UtcNow, value);
         }
         return value;
     }
@@ -35,18 +44,22 @@ internal sealed class DoclyContent(DoclyOptions options, string contentRoot)
 
     public async Task<string?> LoadSpec(HttpContext ctx, string documentName)
     {
-        if (options.SpecProvider is { } provider)
-            return await Cached($"spec:provider:{documentName}", () => provider(ctx, documentName));
+        // It gets the request, so it can answer each one differently: its answer isn't kept.
+        if (options.SpecProvider is { } provider) return await provider(ctx, documentName);
 
         var path = options.OpenApiRoutePattern.Replace("{documentName}", documentName);
+        // Part of each key: the request's Host is in the document ("servers"), and anyone can send any Host.
+        var origin = $"{ctx.Request.Scheme}://{ctx.Request.Host}{ctx.Request.PathBase}";
+        var reader = Hash(ctx.Request.Headers.Cookie.ToString() + "|" + ctx.Request.Headers.Authorization.ToString() + "|" + ctx.User.Identity?.Name);
         var endpoint = FindEndpoint(ctx, path, out var routeValues);
         if (endpoint is not null)
         {
             if (!await IsAuthorized(ctx, endpoint)) return null;
-            return await Cached($"spec:endpoint:{documentName}", () => InvokeEndpoint(ctx, endpoint, path, routeValues!));
+            // The endpoint sees who is signed in, but not the request's headers.
+            var user = ctx.User.Identities.Any(i => i.IsAuthenticated) ? reader : "";
+            return await Cached(_specs, 100, $"endpoint:{documentName}:{origin}:{user}", () => InvokeEndpoint(ctx, endpoint, path, routeValues!));
         }
-        var creds = Hash(ctx.Request.Headers.Cookie.ToString() + "|" + ctx.Request.Headers.Authorization.ToString());
-        return await Cached($"spec:loopback:{documentName}:{creds}", () => FetchLoopback(ctx, path));
+        return await Cached(_specs, 100, $"loopback:{documentName}:{origin}:{reader}", () => FetchLoopback(ctx, path));
     }
 
     private static RouteEndpoint? FindEndpoint(HttpContext ctx, string path, out RouteValueDictionary? values)
@@ -108,15 +121,27 @@ internal sealed class DoclyContent(DoclyOptions options, string contentRoot)
 
     private static async Task<string?> FetchLoopback(HttpContext ctx, string path)
     {
-        var url = $"{ctx.Request.Scheme}://{ctx.Request.Host}{ctx.Request.PathBase}{path}";
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.TryAddWithoutValidation("Accept", "application/json, application/yaml;q=0.9, */*;q=0.5");
-        foreach (var name in new[] { "Cookie", "Authorization" })
-            if (ctx.Request.Headers.TryGetValue(name, out var v)) request.Headers.TryAddWithoutValidation(name, v.ToString());
         try
         {
-            using var response = await Loopback.SendAsync(request, ctx.RequestAborted);
-            return response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync(ctx.RequestAborted) : null;
+            var start = new Uri($"{ctx.Request.Scheme}://{ctx.Request.Host}{ctx.Request.PathBase}{path}");
+            var url = start;
+            for (var hop = 0; hop < 5; hop++)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                request.Headers.TryAddWithoutValidation("Accept", "application/json, application/yaml;q=0.9, */*;q=0.5");
+                // The reader's cookies and keys are for this site only, and never go from https to http.
+                if (url.Host == start.Host && (url.Scheme == start.Scheme && url.Port == start.Port || url.Scheme == Uri.UriSchemeHttps))
+                    foreach (var name in new[] { "Cookie", "Authorization" })
+                        if (ctx.Request.Headers.TryGetValue(name, out var v)) request.Headers.TryAddWithoutValidation(name, v.ToString());
+                using var response = await Loopback.SendAsync(request, ctx.RequestAborted);
+                if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } location)
+                {
+                    url = new Uri(url, location);
+                    continue;
+                }
+                return response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync(ctx.RequestAborted) : null;
+            }
+            return null;
         }
         catch
         {
