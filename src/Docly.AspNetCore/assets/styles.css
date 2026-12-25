@@ -1055,7 +1055,7 @@ pre.mermaid svg { max-width: 100%; height: auto; transform-origin: center top; t
   .menu-btn:hover { background: var(--bg-hover); }
   .menu-btn svg { flex: none; width: 18px; height: 18px; color: var(--text-muted); }
   .menu-page { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .header-named .brand, .header .theme-switch, .header .menu-header, .header .header-text, .header .version-label, .header .version-pick, .header-icon ~ .header-icon ~ .header-icon { display: none; }
+  .header-named .brand, .header .theme-switch, .header .menu-header, .header .header-text, .header .version-label, .header .version-pick, .header-icon ~ .header-icon ~ .header-icon ~ .header-icon { display: none; }
   .header-api .header-right { margin-left: 0; gap: 8px; }
   .header-center, .ask-btn span { display: none; }
   .header .account { margin-left: 0; }
