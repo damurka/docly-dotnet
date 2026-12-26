@@ -233,6 +233,7 @@ public static class DoclyEndpointRouteBuilderExtensions
         signInUrl = options.SignInUrl is null ? null : Local(pathBase, options.SignInUrl),
         signUpUrl = options.SignUpUrl is null ? null : Local(pathBase, options.SignUpUrl),
         locales = options.Locales.Count == 0 ? null : options.Locales.Select(l => new { code = l.Code, name = l.Name }),
+        versionLabel = string.IsNullOrWhiteSpace(options.VersionLabel) ? null : options.VersionLabel,
         logoUrl = options.LogoUrl,
         faviconUrl = options.FaviconUrl,
         languages = options.Languages,

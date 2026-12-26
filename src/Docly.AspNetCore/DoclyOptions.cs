@@ -34,6 +34,9 @@ public sealed class DoclyOptions
     /// <summary>Starting light/dark mode: <c>light</c>, <c>dark</c> or <c>system</c>.</summary>
     public string Theme { get; set; } = "system";
 
+    /// <summary>Text beside the site's name, such as your product's version.</summary>
+    public string? VersionLabel { get; set; }
+
     /// <summary>Links shown as buttons on the right of the header, before the built-in controls.</summary>
     public IList<DoclyHeaderLink> HeaderLinks { get; } = new List<DoclyHeaderLink>();
 
