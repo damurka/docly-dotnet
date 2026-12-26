@@ -125,6 +125,7 @@ input, textarea, select { font: inherit; color: var(--text); }
 .brand > span:not(.tag) { overflow: hidden; text-overflow: ellipsis; }
 .brand:hover { text-decoration: none; }
 .brand img { height: 26px; }
+.brand .tag-dev.tag-dev { background: var(--put-bg); color: var(--put); }
 .brand .tag { flex: none; font-weight: 600; font-size: var(--size-xs); color: var(--link); background: color-mix(in srgb, var(--accent) 12%, transparent); padding: 2px 8px; border-radius: var(--round); }
 .search-btn {
   display: flex; align-items: center; gap: 10px; width: 100%;
