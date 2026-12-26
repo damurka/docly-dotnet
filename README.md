@@ -57,7 +57,13 @@ app.MapDocly("/docs", o => o
 - [Authorization](https://docly.damurka.com/api/authorization)
 - [Changelog](https://docly.damurka.com/changelog)
 
-For JavaScript, static sites and R packages, use [`@damurka/docly`](https://github.com/damurka/docly-js).
+## All Docly packages
+
+| Package | For | Code and issues |
+|---|---|---|
+| [`@damurka/docly`](https://www.npmjs.com/package/@damurka/docly) | The command line, Node.js and static sites | [docly-js](https://github.com/damurka/docly-js) |
+| [`Docly.AspNetCore`](https://www.nuget.org/packages/Docly.AspNetCore) | ASP.NET Core | [docly-dotnet](https://github.com/damurka/docly-dotnet) |
+| [Docly for R](https://docly-r.damurka.com) | R packages | [docly-r](https://github.com/damurka/docly-r) |
 
 ## Who makes it
 
