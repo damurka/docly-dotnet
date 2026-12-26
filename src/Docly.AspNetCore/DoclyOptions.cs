@@ -40,6 +40,9 @@ public sealed class DoclyOptions
     /// <summary>Links in the "Help" menu on the right of the guides' tab row, such as support or status pages.</summary>
     public IList<DoclyLink> HelpLinks { get; } = new List<DoclyLink>();
 
+    /// <summary>A line at the bottom of each page, as Markdown, such as a copyright notice. A link to a guide is its file: <c>about/terms.md</c>.</summary>
+    public string? FooterText { get; set; }
+
     /// <summary>"Sign in" link on the right of the header. Hidden once <see cref="Personalize"/> returns a user.</summary>
     public string? SignInUrl { get; set; }
 

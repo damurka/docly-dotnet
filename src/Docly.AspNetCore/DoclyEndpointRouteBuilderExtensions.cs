@@ -229,6 +229,7 @@ public static class DoclyEndpointRouteBuilderExtensions
         themePreset = options.ThemePreset,
         headerLinks = options.HeaderLinks.Select(l => new { text = l.Text, url = l.Url, primary = l.Primary, icon = l.Icon }),
         helpLinks = options.HelpLinks.Select(l => new { text = l.Text, url = l.Url }),
+        footerText = string.IsNullOrWhiteSpace(options.FooterText) ? null : options.FooterText,
         signInUrl = options.SignInUrl is null ? null : Local(pathBase, options.SignInUrl),
         signUpUrl = options.SignUpUrl is null ? null : Local(pathBase, options.SignUpUrl),
         locales = options.Locales.Count == 0 ? null : options.Locales.Select(l => new { code = l.Code, name = l.Name }),

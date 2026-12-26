@@ -754,7 +754,9 @@ input[type="file"].input, input[type="file"].wb-input { padding: 6px 8px; font-s
 .page-footer ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .page-footer li { display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: var(--size-m); }
 .page-footer svg { width: 15px; height: 15px; flex: none; color: var(--text-faint); }
+.page-footer .footer-text { margin: 24px 0 0; color: var(--text-muted); font-size: var(--size-s); }
 .page-footer .powered-by { margin: 24px 0 0; color: var(--text-muted); font-size: var(--size-s); }
+.page-footer .footer-text + .powered-by { margin-top: 6px; }
 .ref-footer { border-bottom: 0; }
 .ref-footer .page-footer { margin-top: 8px; padding-top: 0; border-top: 0; }
 .header-docs .search-btn { padding: 6px 8px 6px 12px; }
