@@ -1020,7 +1020,7 @@ pre.mermaid svg { max-width: 100%; height: auto; transform-origin: center top; t
 .guide-layout.full-page .hero { padding-top: 12px; }
 .guide-layout.full-page .hero-text > h2 { font-size: var(--size-3xl); }
 .full-page .guide-body > h2 { margin-top: 72px; font-size: var(--home-h2-size); }
-.full-page .guide-body > p { max-width: 48em; }
+.full-page .guide-body > p:not(:has(img)) { max-width: 48em; }
 .full-page .guide-body > h2 + p:not(:has(+ p)) { max-width: 40em; margin-bottom: 24px; color: var(--text-muted); font-size: var(--size-xl); }
 @media (max-width: 900px) { .full-page .guide-body > h2 { margin-top: 56px; font-size: calc(var(--home-h2-size) * .82); } }
 .brand, .guide h1, .guide-body :is(h2, h3), .card-title, .pager-link, .fact > strong { font-family: var(--display); }
