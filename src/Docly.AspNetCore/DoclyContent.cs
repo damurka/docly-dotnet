@@ -130,14 +130,14 @@ internal sealed class DoclyContent(DoclyOptions options, string contentRoot)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, url);
                 request.Headers.TryAddWithoutValidation("Accept", "application/json, application/yaml;q=0.9, */*;q=0.5");
-                // The reader's cookies and keys are for this site only, and never go from https to http.
-                if (url.Host == start.Host && (url.Scheme == start.Scheme && url.Port == start.Port || url.Scheme == Uri.UriSchemeHttps))
-                    foreach (var name in new[] { "Cookie", "Authorization" })
-                        if (ctx.Request.Headers.TryGetValue(name, out var v)) request.Headers.TryAddWithoutValidation(name, v.ToString());
+                foreach (var name in new[] { "Cookie", "Authorization" })
+                    if (ctx.Request.Headers.TryGetValue(name, out var v)) request.Headers.TryAddWithoutValidation(name, v.ToString());
                 using var response = await Loopback.SendAsync(request, ctx.RequestAborted);
                 if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } location)
                 {
                     url = new Uri(url, location);
+                    // A request can name any host, and a redirect could lead to a server that only this one can reach.
+                    if (url.Host != start.Host || url.Scheme != Uri.UriSchemeHttps && (url.Scheme != start.Scheme || url.Port != start.Port)) return null;
                     continue;
                 }
                 return response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync(ctx.RequestAborted) : null;

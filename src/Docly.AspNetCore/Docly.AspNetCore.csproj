@@ -11,7 +11,7 @@
 
     <!-- NuGet metadata -->
     <PackageId>Docly.AspNetCore</PackageId>
-    <Version>0.5.2</Version>
+    <Version>0.6.0</Version>
     <Authors>David Kariuki</Authors>
     <PackageProjectUrl>https://docly.damurka.com</PackageProjectUrl>
     <Description>Adds a documentation site to your ASP.NET Core app, from its OpenAPI document and your Markdown files. With search, code samples in eight languages and a try-it console.</Description>

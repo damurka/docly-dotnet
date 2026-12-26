@@ -16,11 +16,33 @@
       if (!t || t === "system") t = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       d.setAttribute("data-theme", t);
       if (c.themePreset && c.themePreset !== "default") d.setAttribute("data-preset", c.themePreset);
-      if (c.accentColor) d.style.setProperty("--accent", c.accentColor);
     })();
   </script>
   <link rel="stylesheet" href="{{ASSETS}}/styles.css?v={{V_CSS}}">
-  <style>{{CUSTOM_CSS}}</style>
+  <style id="site-css">{{CUSTOM_CSS}}</style>
+  <script>
+    // The site's colours. Those it set only for the light theme get a dark version, in a style before the site's own
+    // CSS, so any dark colour set there wins.
+    (function () {
+      var accent = (window.__DOCLY__ || {}).accentColor, site = document.getElementById("site-css"), d = document.documentElement, css = getComputedStyle(d);
+      if (!accent && !site.textContent) return;
+      var own = site.parentNode.insertBefore(document.createElement("style"), site), theme = d.getAttribute("data-theme");
+      own.textContent = ":root {} :root[data-theme=dark] {}";
+      var light = own.sheet.cssRules[0].style, dark = own.sheet.cssRules[1].style;
+      function read() { return ["--accent", "--bg", "--text"].map(function (name) { return css.getPropertyValue(name).trim(); }); }
+      d.setAttribute("data-theme", "light");
+      site.sheet.disabled = true; var before = read(); site.sheet.disabled = false;
+      if (accent) light.setProperty("--accent", accent);
+      var now = read();
+      d.setAttribute("data-theme", theme);
+      var can = window.CSS && CSS.supports("color", "oklch(from red l c h)");
+      if (now[0] !== before[0]) dark.setProperty("--accent", can ? "oklch(from " + now[0] + " max(l, .74) min(c, .16) h)" : now[0]);
+      if (can && (now[1] !== before[1] || now[2] !== before[2])) {
+        dark.setProperty("--bg", "oklch(from " + now[2] + " .18 min(c, .035) h)");
+        dark.setProperty("--text", "oklch(from " + now[2] + " .93 min(c, .012) h)");
+      }
+    })();
+  </script>
   {{HEAD_SCRIPTS}}
 </head>
 <body>
