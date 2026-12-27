@@ -11,7 +11,7 @@
 
     <!-- NuGet metadata -->
     <PackageId>Docly.AspNetCore</PackageId>
-    <Version>0.6.2</Version>
+    <Version>0.6.3</Version>
     <Authors>David Kariuki</Authors>
     <PackageProjectUrl>https://docly.damurka.com/get-started/aspnet-core</PackageProjectUrl>
     <RepositoryUrl>https://github.com/damurka/docly-dotnet</RepositoryUrl>
