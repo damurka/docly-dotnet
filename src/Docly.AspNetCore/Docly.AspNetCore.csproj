@@ -11,7 +11,7 @@
 
     <!-- NuGet metadata -->
     <PackageId>Docly.AspNetCore</PackageId>
-    <Version>0.7.0</Version>
+    <Version>0.8.0</Version>
     <Authors>David Kariuki</Authors>
     <PackageProjectUrl>https://docly.damurka.com/get-started/aspnet-core</PackageProjectUrl>
     <RepositoryUrl>https://github.com/damurka/docly-dotnet</RepositoryUrl>
@@ -26,6 +26,8 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <!-- Runs the shared renderer (assets/core.js) for server-side rendering, so .NET and JS hosts emit identical pages. -->
     <PackageReference Include="Jint" Version="4.16.4" />
+    <!-- IChatClient, so that Ask AI can use the model an app already has. The last version that brings no other packages: an app's own can be newer. -->
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="9.10.2" />
   </ItemGroup>
 
   <ItemGroup>

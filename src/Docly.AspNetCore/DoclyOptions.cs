@@ -6,6 +6,14 @@ namespace Docly.AspNetCore;
 /// <summary>Configures the API reference page served by <c>MapDocly</c>.</summary>
 public sealed class DoclyOptions
 {
+    /// <summary>What the site set itself, of the settings with a default that depends on others.</summary>
+    internal sealed record OwnSettings(string? Title, string? GuidesRoute, TimeSpan? CacheDuration);
+    internal OwnSettings Own
+    {
+        get => new(_title, _guidesRoute, _cacheDuration);
+        set => (_title, _guidesRoute, _cacheDuration) = value;
+    }
+
     private string? _title;
     /// <summary>Page and sidebar title. Default <c>API Reference</c>, or <c>Documentation</c> with <see cref="GuidesOnly"/>.</summary>
     public string Title { get => _title ?? (GuidesOnly ? "Documentation" : "API Reference"); set => _title = value; }
@@ -113,6 +121,14 @@ public sealed class DoclyOptions
     /// <c>{ page, url, helpful, locale }</c> to this endpoint (site-relative or absolute); store it however you like.
     /// </summary>
     public string? FeedbackEndpoint { get; set; }
+
+    /// <summary>Receive those answers here, and give each to your function. Turn it on with <c>WithFeedback</c>.
+    /// Use one of this, <see cref="FeedbackFile"/> and <see cref="FeedbackEndpoint"/>.</summary>
+    public Func<DoclyFeedback, CancellationToken, Task>? SaveFeedback { get; set; }
+
+    /// <summary>Receive those answers here, and add each to this file as a line of JSON. The path is relative to the app's content
+    /// root. For an app on one server.</summary>
+    public string? FeedbackFile { get; set; }
 
     private string? _guidesRoute;
     /// <summary>Where guides appear in URLs: <c>guides</c> (the default, <c>{docs}/guides/…</c>), or <c>""</c> to put them at the
@@ -295,6 +311,13 @@ public sealed class DoclyOptions
     public DoclyOptions AddLocale(string code, string? name = null) { Locales.Add(new DoclyLocale(code, name)); return this; }
     public DoclyOptions WithOpenApiRoutePattern(string pattern) { OpenApiRoutePattern = pattern; return this; }
     public DoclyOptions WithAskAi(string endpoint) { AskAiEndpoint = endpoint; return this; }
+    /// <summary>Answers readers' questions with the <c>IChatClient</c> your app has registered.</summary>
+    public DoclyOptions WithAskAi(Action<DoclyAskAiOptions>? configure = null)
+    {
+        AskAi.Enabled = true;
+        configure?.Invoke(AskAi);
+        return this;
+    }
     /// <summary>Answers readers' questions with <paramref name="answer"/>, which gives the answer in pieces as the model writes them.</summary>
     public DoclyOptions WithAskAi(Func<DoclyQuestion, CancellationToken, IAsyncEnumerable<string>> answer, Action<DoclyAskAiOptions>? configure = null)
     {
@@ -311,6 +334,10 @@ public sealed class DoclyOptions
     public DoclyOptions WithCorpus(params string[] fields) { Corpus = true; foreach (var f in fields) CorpusFields.Add(f); return this; }
     public DoclyOptions WithContent(string path = "content") { ContentPath = path; return this; }
     public DoclyOptions WithFeedback(string endpoint) { FeedbackEndpoint = endpoint; return this; }
+    /// <summary>Gives each answer to "Was this page helpful?" to <paramref name="save"/>, which keeps it.</summary>
+    public DoclyOptions WithFeedback(Func<DoclyFeedback, CancellationToken, Task> save) { SaveFeedback = save; return this; }
+    /// <summary>Adds each answer to "Was this page helpful?" to a file, as a line of JSON.</summary>
+    public DoclyOptions WithFeedbackFile(string path) { FeedbackFile = path; return this; }
     public DoclyOptions WithLlmsInstructions(string markdown) { LlmsInstructions = markdown; return this; }
     public DoclyOptions WithContentSignal(string signal) { ContentSignal = signal; return this; }
     public DoclyOptions WithTryItPosition(string position) { TryItPosition = position; return this; }

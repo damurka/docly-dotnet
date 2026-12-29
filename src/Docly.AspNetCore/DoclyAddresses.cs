@@ -20,7 +20,7 @@ internal sealed class DoclyAddresses(
     {
         if (routeDirection == RouteDirection.UrlGeneration) return true;
         var address = (values[routeKey]?.ToString() ?? "").Trim('/');
-        if (address.Length == 0 || Files.Contains(address) || options.Corpus && address == "ai/corpus.json" || address.StartsWith(".well-known/skills/", StringComparison.Ordinal)) return true;
+        if (address.Length == 0 || Files.Contains(address) || options.Corpus && address == "ai/corpus.json" || address.StartsWith(".well-known/skills/", StringComparison.Ordinal) || address.StartsWith(".well-known/agent-skills/", StringComparison.Ordinal)) return true;
         var first = address.Split('/')[0];
         // Below a language or a version, a wrong address gets the docs' own "not found" page.
         if ((options.PrefixDefaultLocale ? options.Locales : options.Locales.Skip(1)).Any(l => l.Code.Equals(first, StringComparison.OrdinalIgnoreCase))) return true;

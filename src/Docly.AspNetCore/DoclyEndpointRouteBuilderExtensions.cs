@@ -57,8 +57,12 @@ public static class DoclyEndpointRouteBuilderExtensions
         if (options.FallThrough && !options.GuidesOnly && !(options.PrefixDefaultLocale && options.Locales.Count > 0))
             throw new InvalidOperationException("DoclyOptions.FallThrough needs GuidesOnly, or locales with PrefixDefaultLocale.");
         ValidateLocales(options);
+        DoclyModel.Prepare(options.AskAi, endpoints.ServiceProvider);
         if (options.AskAi.Answer is not null && !string.IsNullOrEmpty(options.AskAiEndpoint))
-            throw new InvalidOperationException("Use WithAskAi with a function or DoclyOptions.AskAiEndpoint, not both.");
+            throw new InvalidOperationException("Use AskAi or AskAiEndpoint, not both.");
+        DoclyAsk.Check(options.AskAi);
+        if (new[] { options.SaveFeedback is not null, !string.IsNullOrEmpty(options.FeedbackFile), !string.IsNullOrEmpty(options.FeedbackEndpoint) }.Count(set => set) > 1)
+            throw new InvalidOperationException("Use one of WithFeedback with a function, DoclyOptions.FeedbackFile and DoclyOptions.FeedbackEndpoint.");
 
         var environment = endpoints.ServiceProvider.GetService<IHostEnvironment>();
         var isDevelopment = (endpoints.ServiceProvider.GetService<IWebHostEnvironment>() ?? environment)?.IsDevelopment() == true; // as app.Environment says
@@ -118,11 +122,22 @@ public static class DoclyEndpointRouteBuilderExtensions
 
         var corpus = new DoclyCorpus(options, CorpusSources);
         endpoints.ServiceProvider.GetService<DoclySearch>()?.Use(corpus, needsRequest: !options.GuidesOnly);
+        var clock = endpoints.ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
         if (options.AskAi.Answer is not null)
         {
-            var ask = group.MapPost("/_ask", (Delegate)new DoclyAsk(options, corpus, logger).Handle);
+            var asked = new DoclyAsk(options, corpus, logger, clock);
+            var ask = group.MapPost("/_ask", (Delegate)((HttpContext ctx) => asked.Handle(ctx, allowed: false)));
             if (options.AskAi.RateLimitPolicy is { Length: > 0 } policy) ask.RequireRateLimiting(policy);
         }
+
+        if (KeepsFeedback(options)) group.MapPost("/_feedback", (Delegate)new DoclyFeedbackBox(options, contentRoot, GuidePages, logger, clock).Handle);
+
+        // The addresses of the guides in a language. They only need the files.
+        async Task<HashSet<string>> GuidePages(string? locale) => (await content.FromFiles("feedback:" + locale, () =>
+        {
+            var guides = content.LoadGuides().GetAwaiter().GetResult();
+            return DoclyRenderer.Inspect(new { cfg = Config(options, "", "", DocumentsOf(options)[0]), specText = EmptySpec(options), guides, locale }).Files.Keys.ToHashSet(StringComparer.Ordinal);
+        }))!;
 
         object Contents(string specText, List<DoclyContent.GuideFile>? guides, string? changelog) => new
         {
@@ -332,6 +347,8 @@ public static class DoclyEndpointRouteBuilderExtensions
         return md > 0 && md >= html;
     }
 
+    private static bool KeepsFeedback(DoclyOptions options) => options.SaveFeedback is not null || !string.IsNullOrEmpty(options.FeedbackFile);
+
     private static bool HasProxy(DoclyOptions options) => options is { TryItProxy: true, EnableTryIt: true, GuidesOnly: false };
 
     private static object Config(DoclyOptions options, string root, string pathBase, string documentName) => new
@@ -355,7 +372,7 @@ public static class DoclyEndpointRouteBuilderExtensions
         askAi = options.AskAi.Answer is null && string.IsNullOrEmpty(options.AskAiEndpoint) && !options.AskAiOwnModel ? null
             : new { endpoint = options.AskAi.Answer is not null ? root + "/_ask" : string.IsNullOrEmpty(options.AskAiEndpoint) ? null : Local(pathBase, options.AskAiEndpoint), ownModel = options.AskAiOwnModel },
         openInAi = options.OpenInAi,
-        feedback = string.IsNullOrEmpty(options.FeedbackEndpoint) ? null : new { endpoint = Local(pathBase, options.FeedbackEndpoint) },
+        feedback = KeepsFeedback(options) ? new { endpoint = root + "/_feedback" } : string.IsNullOrEmpty(options.FeedbackEndpoint) ? null : new { endpoint = Local(pathBase, options.FeedbackEndpoint) },
         guidesRoute = options.GuidesRoute.Trim('/'),
         guidesMoved = options.GuidesMoved,
         prefixDefaultLocale = options.PrefixDefaultLocale,
@@ -409,7 +426,7 @@ public static class DoclyEndpointRouteBuilderExtensions
     private static string EmptySpec(DoclyOptions options) =>
         JsonSerializer.Serialize(new { openapi = "3.1.0", info = new { title = options.Title, version = "" }, paths = new { } });
 
-    private static readonly string[] ReservedSegments = { "guides", "changelog", "schemas", "specs", "_assets", "_spec", "_me", "_ask", "_proxy", "oauth2-redirect" };
+    private static readonly string[] ReservedSegments = { "guides", "changelog", "schemas", "specs", "_assets", "_spec", "_me", "_ask", "_feedback", "_proxy", "oauth2-redirect" };
     private static void ValidateLocales(DoclyOptions options)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

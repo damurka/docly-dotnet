@@ -8,17 +8,15 @@ namespace Docly.AspNetCore;
 /// All of the site's text in sections, for AI: the file at <c>ai/corpus.json</c>, the search in it and what the model is told.
 /// It can be large, so it stays inside the engine that made it instead of going in with every question.
 /// </summary>
-internal sealed class DoclyCorpus(DoclyOptions options, Func<HttpContext?, string, Task<DoclyCorpus.Sources>> load)
+internal sealed class DoclyCorpus(DoclyOptions options, Func<HttpContext?, string, Task<DoclyCorpus.Sources>> load, int most = 4)
 {
     /// <summary>What the site is made of. <c>Input</c> is for the renderer, and <c>Key</c> changes when anything in it does.</summary>
+    /// <param name="Input">What to give the renderer, or the finished text (a string) of docs in another app.</param>
+    /// <param name="Key">Changes when anything in it does.</param>
     internal sealed record Sources(object Input, string Key);
 
-    /// <summary>What to send the model, or why the question can't be asked.</summary>
-    internal sealed record Prepared(string? Error, string Question, string Language, string System, List<DoclyMessage> Messages, List<DoclySource> Sources);
-
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    // Readers can each have their own API document, so there can be a few.
-    private const int Most = 4;
+    // Readers can each have their own API document, so by default there can be a few.
     private readonly List<Made> _made = [];
 
     /// <summary>One version of the text.</summary>
@@ -45,7 +43,8 @@ internal sealed class DoclyCorpus(DoclyOptions options, Func<HttpContext?, strin
             try
             {
                 _engine ??= DoclyRenderer.Create();
-                if (!_ready) DoclyRenderer.Call(_engine, "holdCorpus", JsonSerializer.Serialize(input, Json));
+                if (!_ready && input is string text) DoclyRenderer.Call(_engine, "loadCorpus", text);
+                else if (!_ready) DoclyRenderer.Call(_engine, "holdCorpus", JsonSerializer.Serialize(input, Json));
                 _ready = true;
                 return work(_engine);
             }
@@ -70,6 +69,11 @@ internal sealed class DoclyCorpus(DoclyOptions options, Func<HttpContext?, strin
         return (made.Key, await made.File(input, ctx.RequestAborted, options.SiteUrl is null ? $"{ctx.Request.Scheme}://{ctx.Request.Host}" : ""));
     }
 
+    internal DoclyOptions Options => options;
+
+    /// <summary>The site's name for the assistant. Null for the one that comes with the pages.</summary>
+    public string? Title { get; init; } = options.Title;
+
     public async Task<IReadOnlyList<DoclySearchResult>> Search(HttpContext? ctx, string question, string? language, int budget)
     {
         var (made, input) = await For(ctx);
@@ -80,11 +84,15 @@ internal sealed class DoclyCorpus(DoclyOptions options, Func<HttpContext?, strin
 
     /// <param name="ctx">The reader's request.</param>
     /// <param name="asked">What the browser sent, as JSON.</param>
-    public async Task<Prepared> Prepare(HttpContext ctx, string asked)
+    /// <param name="rules">The site's own rules instead of Docly's.</param>
+    /// <param name="instructions">More rules.</param>
+    /// <param name="budget">The most characters of the docs.</param>
+    /// <param name="stop">Stops the work.</param>
+    public async Task<DoclyPreparedQuestion> Prepare(HttpContext? ctx, string asked, string? rules, string? instructions, int budget, CancellationToken stop)
     {
         var (made, input) = await For(ctx);
-        var settings = JsonSerializer.Serialize(new { title = options.Title, instructions = options.AskAi.Instructions, budget = options.AskAi.ContextCharacters }, Json);
-        return JsonSerializer.Deserialize<Prepared>(await made.Ask(input, ctx.RequestAborted, "prepareAnswer", asked, settings), Json)!;
+        var settings = JsonSerializer.Serialize(new { title = Title, rules, instructions, budget }, Json);
+        return JsonSerializer.Deserialize<DoclyPreparedQuestion>(await made.Ask(input, stop, "prepareAnswer", asked, settings), Json)!;
     }
 
     private async Task<(Made Made, object Input)> For(HttpContext? ctx)
@@ -95,7 +103,7 @@ internal sealed class DoclyCorpus(DoclyOptions options, Func<HttpContext?, strin
             var made = _made.Find(m => m.Key == sources.Key);
             if (made is not null) _made.Remove(made);
             _made.Insert(0, made ??= new Made(sources.Key));
-            if (_made.Count > Most) _made.RemoveAt(Most);
+            if (_made.Count > most) _made.RemoveAt(most);
             return (made, sources.Input);
         }
     }
