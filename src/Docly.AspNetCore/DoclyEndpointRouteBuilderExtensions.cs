@@ -80,6 +80,7 @@ public static class DoclyEndpointRouteBuilderExtensions
         var basePath = "/" + pattern.Trim('/');
         var group = endpoints.MapGroup(basePath);
         group.ExcludeFromDescription();
+        group.WithMetadata(new DoclyContent.Own());
 
         // A browser takes each file as the type it is sent as, never as a script it only looks like.
         group.AddEndpointFilter((context, next) =>
@@ -215,6 +216,7 @@ public static class DoclyEndpointRouteBuilderExtensions
                 ctx.Response.Headers.CacheControl = "public, max-age=3600";
                 return Results.File(publicFile, DoclyPublicFiles.ContentTypeOf(publicFile));
             }
+            if (content.IsDocument(ctx)) return Results.Text("Not found", "text/plain; charset=utf-8", Encoding.UTF8, StatusCodes.Status404NotFound);
             // One file has every language.
             if (path.Format == "corpus.json") return await CorpusFile(ctx);
             // An address without its language leads to the same page in the reader's own, if there is such a page.

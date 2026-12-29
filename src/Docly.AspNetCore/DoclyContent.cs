@@ -72,6 +72,16 @@ internal sealed class DoclyContent(DoclyOptions options, string contentRoot, boo
     public bool ComesFromHost(HttpContext ctx, string documentName) =>
         options.SpecProvider is null && FindEndpoint(ctx, options.OpenApiRoutePattern.Replace("{documentName}", documentName), out _) is null;
 
+    /// <summary>Marks Docly's own addresses.</summary>
+    internal sealed record Own;
+
+    /// <summary>
+    /// Whether the request is for where the app has its OpenAPI document. It's never a page: with the docs at the top of the site,
+    /// making one would ask for the document, which would ask for the page again, without end.
+    /// </summary>
+    public bool IsDocument(HttpContext ctx) => !options.GuidesOnly && options.SpecProvider is null
+        && options.DocumentNames.Any(name => ctx.Request.Path.Equals(options.OpenApiRoutePattern.Replace("{documentName}", name), StringComparison.OrdinalIgnoreCase));
+
     private static RouteEndpoint? FindEndpoint(HttpContext ctx, string path, out RouteValueDictionary? values)
     {
         values = null;
@@ -81,7 +91,7 @@ internal sealed class DoclyContent(DoclyOptions options, string contentRoot, boo
         {
             var methods = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>();
             if (methods is not null && methods.HttpMethods.Count > 0 && !methods.HttpMethods.Contains("GET", StringComparer.OrdinalIgnoreCase)) continue;
-            if (endpoint.RoutePattern.RawText is not { } raw || endpoint.RequestDelegate is null) continue;
+            if (endpoint.RoutePattern.RawText is not { } raw || endpoint.RequestDelegate is null || endpoint.Metadata.GetMetadata<Own>() is not null) continue;
             var candidate = new RouteValueDictionary();
             if (new TemplateMatcher(TemplateParser.Parse(raw.TrimStart('/', '~')), new RouteValueDictionary()).TryMatch(path, candidate))
             {
