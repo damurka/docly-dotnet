@@ -20,7 +20,7 @@ internal sealed class DoclyAddresses(
     {
         if (routeDirection == RouteDirection.UrlGeneration) return true;
         var address = (values[routeKey]?.ToString() ?? "").Trim('/');
-        if (address.Length == 0 || Files.Contains(address) || address.StartsWith(".well-known/skills/", StringComparison.Ordinal)) return true;
+        if (address.Length == 0 || Files.Contains(address) || options.Corpus && address == "ai/corpus.json" || address.StartsWith(".well-known/skills/", StringComparison.Ordinal)) return true;
         var first = address.Split('/')[0];
         // Below a language or a version, a wrong address gets the docs' own "not found" page.
         if ((options.PrefixDefaultLocale ? options.Locales : options.Locales.Skip(1)).Any(l => l.Code.Equals(first, StringComparison.OrdinalIgnoreCase))) return true;
@@ -29,7 +29,7 @@ internal sealed class DoclyAddresses(
     }
 
     /// <summary>Every page and old address, without a language. Loading them only reads files, so nothing here waits.</summary>
-    private HashSet<string> Pages() => content.Rendered("addresses", () =>
+    private HashSet<string> Pages() => content.FromFiles("addresses", () =>
     {
         var changelog = content.LoadChangelog().GetAwaiter().GetResult();
         var site = inspect(content.LoadGuides().GetAwaiter().GetResult(), changelog);

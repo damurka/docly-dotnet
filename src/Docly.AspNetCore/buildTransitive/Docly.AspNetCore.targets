@@ -1,0 +1,31 @@
+<Project>
+  <!-- Publishes the docs' files with the app: a folder called "content", or the folders and files that you name:
+       <DoclyContent>docs;CHANGELOG.md</DoclyContent>. "none" publishes nothing. -->
+  <PropertyGroup>
+    <DoclyContent Condition="'$(DoclyContent)' == ''">content</DoclyContent>
+  </PropertyGroup>
+
+  <Target Name="PublishDoclyContent" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(DoclyContent)' != 'none'">
+    <ItemGroup>
+      <_DoclyNamed Include="$(DoclyContent)" />
+      <_DoclyFolder Include="@(_DoclyNamed)" Condition="Exists('$(MSBuildProjectDirectory)/%(Identity)/')" />
+      <_DoclyNamed Remove="@(_DoclyFolder)" />
+      <_DoclyFile Include="@(_DoclyNamed)" Condition="Exists('$(MSBuildProjectDirectory)/%(Identity)')" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_DoclyGlobs>@(_DoclyFolder->'%(Identity)/**')</_DoclyGlobs>
+    </PropertyGroup>
+    <ItemGroup>
+      <_DoclyFile Include="$(_DoclyGlobs)" />
+      <!-- Not the files that the project already publishes itself. -->
+      <_DoclyPublished Include="@(ResolvedFileToPublish->'%(FullPath)')" />
+      <_DoclyMissing Include="@(_DoclyFile->'%(FullPath)')" Exclude="@(_DoclyPublished)" />
+      <_DoclyMissing>
+        <RelativePath>$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)/', '%(FullPath)'))</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </_DoclyMissing>
+      <ResolvedFileToPublish Include="@(_DoclyMissing)" />
+    </ItemGroup>
+  </Target>
+</Project>

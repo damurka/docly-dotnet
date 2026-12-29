@@ -15,10 +15,8 @@ internal sealed class DoclyRedirects(DoclyOptions options, ILogger? logger, Func
         {
             try
             {
-                var lost = DoclyRenderer.Inspect(await input()).Lost.Where(r => !isPublicFile(r[1])).ToList();
-                if (lost.Count == 0) return;
-                logger.LogWarning("Docly: {Count} of the redirects lead to a page that doesn't exist: {Redirects}",
-                    lost.Count, string.Join(", ", lost.Take(30).Select(r => $"{r[0]} -> {r[1]}")) + (lost.Count > 30 ? ", ..." : ""));
+                foreach (var redirect in DoclyRenderer.Inspect(await input()).Lost.Where(r => !isPublicFile(r[1])))
+                    logger.LogWarning("Docly: the redirect from \"{From}\" leads to \"{To}\", which doesn't exist.", redirect[0], redirect[1]);
             }
             catch (Exception e)
             {

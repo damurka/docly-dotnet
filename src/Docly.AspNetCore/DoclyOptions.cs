@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Http;
 
 namespace Docly.AspNetCore;
@@ -5,8 +6,9 @@ namespace Docly.AspNetCore;
 /// <summary>Configures the API reference page served by <c>MapDocly</c>.</summary>
 public sealed class DoclyOptions
 {
-    /// <summary>Page and sidebar title.</summary>
-    public string Title { get; set; } = "API Reference";
+    private string? _title;
+    /// <summary>Page and sidebar title. Default <c>API Reference</c>, or <c>Documentation</c> with <see cref="GuidesOnly"/>.</summary>
+    public string Title { get => _title ?? (GuidesOnly ? "Documentation" : "API Reference"); set => _title = value; }
 
     /// <summary>
     /// Route of the OpenAPI JSON. <c>{documentName}</c> is replaced with each document name.
@@ -94,6 +96,10 @@ public sealed class DoclyOptions
     /// </summary>
     public string? AskAiEndpoint { get; set; }
 
+    /// <summary>Answer readers' questions from these docs, with your own function that asks a model. Turn it on with <c>WithAskAi</c>.
+    /// Use this or <see cref="AskAiEndpoint"/>, not both.</summary>
+    public DoclyAskAiOptions AskAi { get; } = new();
+
     /// <summary>Let readers answer Ask AI questions with their own model (Anthropic, OpenAI or an OpenAI-compatible API). They
     /// enter the provider, model and key in the panel; the key stays in their browser and goes only to that provider. Shows Ask AI
     /// even without <see cref="AskAiEndpoint"/>.</summary>
@@ -108,9 +114,13 @@ public sealed class DoclyOptions
     /// </summary>
     public string? FeedbackEndpoint { get; set; }
 
+    private string? _guidesRoute;
     /// <summary>Where guides appear in URLs: <c>guides</c> (the default, <c>{docs}/guides/…</c>), or <c>""</c> to put them at the
-    /// root, for a documentation site (<c>{docs}/getting-started/…</c>, with the root <c>index.md</c> as the home page).</summary>
-    public string GuidesRoute { get; set; } = "guides";
+    /// root (<c>{docs}/getting-started/…</c>, with the root <c>index.md</c> as the home page), the default with <see cref="GuidesOnly"/>.</summary>
+    public string GuidesRoute { get => _guidesRoute ?? (GuidesOnly ? "" : "guides"); set => _guidesRoute = value; }
+    internal bool GuidesRouteIsSet => _guidesRoute is not null;
+    /// <summary>The guides were below <c>/guides</c> in earlier versions, so those addresses lead to the new ones.</summary>
+    internal bool GuidesMoved { get; set; }
 
     /// <summary>Give the default locale its prefix too (<c>/en/…</c> as well as <c>/fr/…</c>); a page's address without one redirects to
     /// the default locale. Guides may then keep the default locale's pages in their own folder (<c>en/</c>).</summary>
@@ -156,6 +166,23 @@ public sealed class DoclyOptions
     /// <summary>The <c>Content-Signal</c> line of robots.txt: the site's terms for AI use, for example
     /// <c>ai-train=no, search=yes, ai-input=yes</c>. None by default.</summary>
     public string? ContentSignal { get; set; }
+
+    /// <summary>
+    /// Serve all of the site's text in one file for AI, <c>{docs}/ai/corpus.json</c>: every page in every language, in sections.
+    /// Default off. Anyone who can open the docs can get it.
+    /// </summary>
+    public bool Corpus { get; set; }
+
+    /// <summary>The front matter to include in <see cref="Corpus"/>, such as <c>topics</c>. Other settings of a page stay out of it.</summary>
+    public IList<string> CorpusFields { get; } = new List<string>();
+
+    /// <summary>
+    /// A folder (relative to the content root) with both the guides and, in its <c>public</c> folder, the images and other files.
+    /// <see cref="GuidesPath"/> and <see cref="PublicPath"/> win over it. With <see cref="GuidesOnly"/>, a folder called
+    /// <c>content</c> is used when you name none.
+    /// </summary>
+    public string? ContentPath { get; set; }
+    internal bool PublicIsInGuides { get; set; }
 
     /// <summary>Folder (relative to the content root) of images and other files the guides use, served at the same paths below
     /// the docs, e.g. <c>wwwroot/docs</c>.</summary>
@@ -234,8 +261,11 @@ public sealed class DoclyOptions
     /// Off, the browser makes the pages of the API reference. It changes nothing with <see cref="GuidesOnly"/>, whose pages are always made here.</summary>
     public bool ServerRendering { get; set; } = true;
 
-    /// <summary>How long loaded specs, guides and rendered pages are reused. Default one minute; <see cref="TimeSpan.Zero"/> disables caching.</summary>
-    public TimeSpan CacheDuration { get; set; } = TimeSpan.FromMinutes(1);
+    private TimeSpan? _cacheDuration;
+    /// <summary>How long loaded specs, guides and rendered pages are reused. Default one minute; in development, changes to your
+    /// files show when you reload the page. <see cref="TimeSpan.Zero"/> disables caching.</summary>
+    public TimeSpan CacheDuration { get => _cacheDuration ?? TimeSpan.FromMinutes(1); set => _cacheDuration = value; }
+    internal bool CacheDurationIsSet => _cacheDuration is not null;
 
     /// <summary>
     /// Supplies the OpenAPI document (JSON or YAML text) for a document name, instead of Docly reading
@@ -265,6 +295,21 @@ public sealed class DoclyOptions
     public DoclyOptions AddLocale(string code, string? name = null) { Locales.Add(new DoclyLocale(code, name)); return this; }
     public DoclyOptions WithOpenApiRoutePattern(string pattern) { OpenApiRoutePattern = pattern; return this; }
     public DoclyOptions WithAskAi(string endpoint) { AskAiEndpoint = endpoint; return this; }
+    /// <summary>Answers readers' questions with <paramref name="answer"/>, which gives the answer in pieces as the model writes them.</summary>
+    public DoclyOptions WithAskAi(Func<DoclyQuestion, CancellationToken, IAsyncEnumerable<string>> answer, Action<DoclyAskAiOptions>? configure = null)
+    {
+        AskAi.Answer = answer;
+        configure?.Invoke(AskAi);
+        return this;
+    }
+    /// <summary>Answers readers' questions with <paramref name="answer"/>, which gives the whole answer at once.</summary>
+    public DoclyOptions WithAskAi(Func<DoclyQuestion, CancellationToken, Task<string>> answer, Action<DoclyAskAiOptions>? configure = null)
+    {
+        return WithAskAi(Whole, configure);
+        async IAsyncEnumerable<string> Whole(DoclyQuestion question, [EnumeratorCancellation] CancellationToken stop) { yield return await answer(question, stop); }
+    }
+    public DoclyOptions WithCorpus(params string[] fields) { Corpus = true; foreach (var f in fields) CorpusFields.Add(f); return this; }
+    public DoclyOptions WithContent(string path = "content") { ContentPath = path; return this; }
     public DoclyOptions WithFeedback(string endpoint) { FeedbackEndpoint = endpoint; return this; }
     public DoclyOptions WithLlmsInstructions(string markdown) { LlmsInstructions = markdown; return this; }
     public DoclyOptions WithContentSignal(string signal) { ContentSignal = signal; return this; }

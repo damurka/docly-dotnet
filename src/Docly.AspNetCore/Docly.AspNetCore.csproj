@@ -11,7 +11,7 @@
 
     <!-- NuGet metadata -->
     <PackageId>Docly.AspNetCore</PackageId>
-    <Version>0.6.9</Version>
+    <Version>0.7.0</Version>
     <Authors>David Kariuki</Authors>
     <PackageProjectUrl>https://docly.damurka.com/get-started/aspnet-core</PackageProjectUrl>
     <RepositoryUrl>https://github.com/damurka/docly-dotnet</RepositoryUrl>
@@ -34,6 +34,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Publishes the guides of an app that uses the package. -->
+    <None Include="buildTransitive\Docly.AspNetCore.targets" Pack="true" PackagePath="buildTransitive\" />
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <None Include="..\..\LICENSE" Pack="true" PackagePath="\" />
     <None Include="..\..\THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="\" />

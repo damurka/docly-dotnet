@@ -10,19 +10,20 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Docly.AspNetCore;
 
 /// <summary>Loads the inputs a page needs (OpenAPI documents, guides, changelog) and caches them.</summary>
-internal sealed class DoclyContent(DoclyOptions options, string contentRoot)
+internal sealed class DoclyContent(DoclyOptions options, string contentRoot, bool isDevelopment)
 {
+    // How long to keep what pages are made from. While someone writes, a page they reload has their last change.
+    private readonly TimeSpan _sources = isDevelopment && !options.CacheDurationIsSet ? TimeSpan.FromSeconds(1) : options.CacheDuration;
     // Shared by every reader, so it keeps no cookies and follows redirects itself (FetchLoopback).
     private static readonly HttpClient Loopback = new(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(10) };
     private readonly ConcurrentDictionary<string, (DateTime At, object? Value)> _cache = new();
     // Apart from the pages: each reader can have their own copy of a document, and it can be large.
     private readonly ConcurrentDictionary<string, (DateTime At, object? Value)> _specs = new();
 
-    private Task<T?> Cached<T>(string key, Func<Task<T?>> load) => Cached(_cache, 1000, key, load);
+    private Task<T?> Cached<T>(string key, Func<Task<T?>> load) => Cached(_cache, 1000, key, load, _sources);
 
-    private async Task<T?> Cached<T>(ConcurrentDictionary<string, (DateTime At, object? Value)> cache, int most, string key, Func<Task<T?>> load, Func<T, bool>? keep = null)
+    private async Task<T?> Cached<T>(ConcurrentDictionary<string, (DateTime At, object? Value)> cache, int most, string key, Func<Task<T?>> load, TimeSpan ttl, Func<T, bool>? keep = null)
     {
-        var ttl = options.CacheDuration;
         if (ttl > TimeSpan.Zero && cache.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.At < ttl) return (T?)hit.Value;
         var value = await load();
         if (ttl > TimeSpan.Zero && (keep is null || value is null || keep(value)))
@@ -37,8 +38,12 @@ internal sealed class DoclyContent(DoclyOptions options, string contentRoot)
         return value;
     }
 
+    /// <summary>What is made from the sources. <paramref name="key"/> must change when they do.</summary>
     public Task<T?> Rendered<T>(string key, Func<T?> render, Func<T, bool>? keep = null) =>
-        Cached(_cache, 1000, "render:" + key, () => Task.FromResult(render()), keep);
+        Cached(_cache, 1000, "render:" + key, () => Task.FromResult(render()), options.CacheDuration, keep);
+
+    /// <summary>What is made from the guides and the changelog, for as long as they are kept.</summary>
+    public Task<T?> FromFiles<T>(string key, Func<T?> make) => Cached("files:" + key, () => Task.FromResult(make()));
 
     public static string Hash(string? text) =>
         text is null ? "-" : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
@@ -58,9 +63,9 @@ internal sealed class DoclyContent(DoclyOptions options, string contentRoot)
             if (!await IsAuthorized(ctx, endpoint)) return null;
             // The endpoint sees who is signed in, but not the request's headers.
             var user = ctx.User.Identities.Any(i => i.IsAuthenticated) ? reader : "";
-            return await Cached(_specs, 100, $"endpoint:{documentName}:{origin}:{user}", () => InvokeEndpoint(ctx, endpoint, path, routeValues!));
+            return await Cached(_specs, 100, $"endpoint:{documentName}:{origin}:{user}", () => InvokeEndpoint(ctx, endpoint, path, routeValues!), _sources);
         }
-        return await Cached(_specs, 100, $"loopback:{documentName}:{origin}:{reader}", () => FetchLoopback(ctx, path));
+        return await Cached(_specs, 100, $"loopback:{documentName}:{origin}:{reader}", () => FetchLoopback(ctx, path), _sources);
     }
 
     /// <summary>Whether a document is fetched from the host that the request names, rather than made in this app.</summary>
@@ -161,7 +166,7 @@ internal sealed class DoclyContent(DoclyOptions options, string contentRoot)
         var files = Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories)
             .Where(f => f.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".mdx", StringComparison.OrdinalIgnoreCase))
             .Select(f => new GuideFile(Path.GetRelativePath(root, f).Replace('\\', '/'), File.ReadAllText(f)))
-            .Where(g => !g.Path.Split('/').Any(seg => seg.StartsWith('.')))
+            .Where(g => !g.Path.Split('/').Any(seg => seg.StartsWith('.')) && !(options.PublicIsInGuides && g.Path.StartsWith("public/", StringComparison.OrdinalIgnoreCase)))
             .OrderBy(g => g.Path, StringComparer.Ordinal)
             .ToList();
         return Task.FromResult<List<GuideFile>?>(files);

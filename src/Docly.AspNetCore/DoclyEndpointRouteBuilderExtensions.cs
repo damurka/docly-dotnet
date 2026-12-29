@@ -57,6 +57,8 @@ public static class DoclyEndpointRouteBuilderExtensions
         if (options.FallThrough && !options.GuidesOnly && !(options.PrefixDefaultLocale && options.Locales.Count > 0))
             throw new InvalidOperationException("DoclyOptions.FallThrough needs GuidesOnly, or locales with PrefixDefaultLocale.");
         ValidateLocales(options);
+        if (options.AskAi.Answer is not null && !string.IsNullOrEmpty(options.AskAiEndpoint))
+            throw new InvalidOperationException("Use WithAskAi with a function or DoclyOptions.AskAiEndpoint, not both.");
 
         var environment = endpoints.ServiceProvider.GetService<IHostEnvironment>();
         var isDevelopment = (endpoints.ServiceProvider.GetService<IWebHostEnvironment>() ?? environment)?.IsDevelopment() == true; // as app.Environment says
@@ -68,7 +70,9 @@ public static class DoclyEndpointRouteBuilderExtensions
         }
 
         var contentRoot = environment?.ContentRootPath ?? AppContext.BaseDirectory;
-        var content = new DoclyContent(options, contentRoot);
+        var logger = endpoints.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger("Docly");
+        DoclyFolders.Resolve(options, contentRoot, isDevelopment, logger);
+        var content = new DoclyContent(options, contentRoot, isDevelopment);
         var basePath = "/" + pattern.Trim('/');
         var group = endpoints.MapGroup(basePath);
         group.ExcludeFromDescription();
@@ -112,16 +116,33 @@ public static class DoclyEndpointRouteBuilderExtensions
             return Results.Text(text, text.TrimStart().StartsWith('{') ? "application/json; charset=utf-8" : "application/yaml; charset=utf-8");
         });
 
+        var corpus = new DoclyCorpus(options, CorpusSources);
+        endpoints.ServiceProvider.GetService<DoclySearch>()?.Use(corpus, needsRequest: !options.GuidesOnly);
+        if (options.AskAi.Answer is not null)
+        {
+            var ask = group.MapPost("/_ask", (Delegate)new DoclyAsk(options, corpus, logger).Handle);
+            if (options.AskAi.RateLimitPolicy is { Length: > 0 } policy) ask.RequireRateLimiting(policy);
+        }
+
         object Contents(string specText, List<DoclyContent.GuideFile>? guides, string? changelog) => new
         {
             cfg = Config(options, "", "", DocumentsOf(options)[0]), specText, guides, changelog, redirects = options.Redirects.Count > 0 ? options.Redirects : null,
         };
-        var redirects = new DoclyRedirects(options, endpoints.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger("Docly"), to => FindPublicFile(to) is not null);
+        var redirects = new DoclyRedirects(options, logger, to => FindPublicFile(to) is not null);
         // With an API, its document is needed too, so the first page checks them.
         if (options.GuidesOnly)
         {
             endpoints.ServiceProvider.GetService<IHostApplicationLifetime>()?.ApplicationStarted.Register(() =>
                 redirects.Check(async () => Contents(EmptySpec(options), await content.LoadGuides(), await content.LoadChangelog())));
+            // The first reader who asks doesn't have to wait for it.
+            if (options.AskAi.Answer is not null || options.Corpus)
+            {
+                endpoints.ServiceProvider.GetService<IHostApplicationLifetime>()?.ApplicationStarted.Register(() => _ = Task.Run(async () =>
+                {
+                    try { await corpus.Prepare(); }
+                    catch (Exception e) { logger?.LogDebug(e, "Docly couldn't prepare the text for AI."); }
+                }));
+            }
         }
         group.MapGet("/", (Delegate)((HttpContext ctx) => Handle(ctx, "")));
         var page = (HttpContext ctx, string? rest) => Handle(ctx, rest ?? "");
@@ -136,6 +157,36 @@ public static class DoclyEndpointRouteBuilderExtensions
 
         string? FindPublicFile(string rest) => options.PublicPath is { Length: > 0 } && Path.HasExtension(rest) ? DoclyPublicFiles.Find(contentRoot, options.PublicPath, rest) : null;
 
+        // The documents, guides and changelog, apart from the request they are for.
+        async Task<DoclyCorpus.Sources> CorpusSources(HttpContext? ctx, string pathBase)
+        {
+            var first = DocumentsOf(options)[0];
+            var texts = new List<(string Name, string Text)>();
+            if (options.GuidesOnly) texts.Add((first, EmptySpec(options)));
+            else foreach (var name in options.DocumentNames) if (await content.LoadSpec(ctx!, name) is { } text) texts.Add((name, text));
+            var specText = texts.FirstOrDefault(t => t.Name == first).Text ?? EmptySpec(options);
+            var specs = texts.Count > 1 ? texts.Select(t => new { name = t.Name, specText = t.Text }) : null;
+            var (guides, changelog) = (await content.LoadGuides(), await content.LoadChangelog());
+            var root = pathBase + (basePath == "/" ? string.Empty : basePath);
+            var cfg = Config(options, root, pathBase, first);
+            var version = DoclyContent.Hash(string.Join("|", [Version("core.js"), JsonSerializer.Serialize(new { cfg, options.CorpusFields, options.Strings, options.SiteUrl }, Json), .. texts.Select(t => DoclyContent.Hash(t.Text)), HashOf(guides), DoclyContent.Hash(changelog)]));
+            var input = new
+            {
+                cfg, specText, specs, guides, changelog,
+                strings = options.Strings.Count > 0 ? options.Strings : null, siteUrl = options.SiteUrl?.TrimEnd('/') ?? "", corpus = new { fields = options.CorpusFields, version },
+            };
+            return new(input, version);
+        }
+
+        async Task<IResult> CorpusFile(HttpContext ctx)
+        {
+            if (!options.Corpus) return Results.Text("Not found", "text/plain; charset=utf-8", Encoding.UTF8, StatusCodes.Status404NotFound);
+            var (version, text) = await corpus.File(ctx);
+            ctx.Response.Headers.CacheControl = "no-cache";
+            ctx.Response.Headers.ETag = $"\"{version}\"";
+            return ctx.Request.Headers.IfNoneMatch == ctx.Response.Headers.ETag ? Results.StatusCode(StatusCodes.Status304NotModified) : Results.Text(text, "application/json; charset=utf-8");
+        }
+
         async Task<IResult> Handle(HttpContext ctx, string rest)
         {
             var pathBase = ctx.Request.PathBase.Value ?? string.Empty;
@@ -149,6 +200,8 @@ public static class DoclyEndpointRouteBuilderExtensions
                 ctx.Response.Headers.CacheControl = "public, max-age=3600";
                 return Results.File(publicFile, DoclyPublicFiles.ContentTypeOf(publicFile));
             }
+            // One file has every language.
+            if (path.Format == "corpus.json") return await CorpusFile(ctx);
             // An address without its language leads to the same page in the reader's own, if there is such a page.
             string? toLocale = null;
             if (options.PrefixDefaultLocale && options.Locales.Count > 0 && path.Locale is null)
@@ -211,7 +264,7 @@ public static class DoclyEndpointRouteBuilderExtensions
             };
             var key = string.Join("|", doc, path.Locale, path.Route, format, root, origin, siteUrl, DoclyContent.Hash(specText),
                 DoclyContent.Hash(specs is null ? null : JsonSerializer.Serialize(specs, Json)),
-                DoclyContent.Hash(guides is null ? null : string.Join("\n", guides.Select(g => g.Path + "\n" + g.Source))), DoclyContent.Hash(changelog));
+                HashOf(guides), DoclyContent.Hash(changelog));
             ctx.Response.Headers.CacheControl = "no-cache";
 
             if (format != "html")
@@ -230,6 +283,9 @@ public static class DoclyEndpointRouteBuilderExtensions
             return Results.Text(document.Html, "text/html; charset=utf-8", Encoding.UTF8, specText is null ? StatusCodes.Status200OK : document.Status);
         }
     }
+
+    private static string HashOf(List<DoclyContent.GuideFile>? guides) =>
+        DoclyContent.Hash(guides is null ? null : string.Join("\n", guides.Select(g => g.Path + "\n" + g.Source)));
 
     /// <summary>A header can't have letters such as "é" in it.</summary>
     private static string Ascii(string url) => System.Text.RegularExpressions.Regex.Replace(url, "[^\\x00-\\x7f]+", m => Uri.EscapeDataString(m.Value));
@@ -296,11 +352,12 @@ public static class DoclyEndpointRouteBuilderExtensions
         languages = options.Languages,
         enableTryIt = options.EnableTryIt,
         tryItPosition = options.TryItPosition,
-        askAi = string.IsNullOrEmpty(options.AskAiEndpoint) && !options.AskAiOwnModel ? null
-            : new { endpoint = string.IsNullOrEmpty(options.AskAiEndpoint) ? null : Local(pathBase, options.AskAiEndpoint), ownModel = options.AskAiOwnModel },
+        askAi = options.AskAi.Answer is null && string.IsNullOrEmpty(options.AskAiEndpoint) && !options.AskAiOwnModel ? null
+            : new { endpoint = options.AskAi.Answer is not null ? root + "/_ask" : string.IsNullOrEmpty(options.AskAiEndpoint) ? null : Local(pathBase, options.AskAiEndpoint), ownModel = options.AskAiOwnModel },
         openInAi = options.OpenInAi,
         feedback = string.IsNullOrEmpty(options.FeedbackEndpoint) ? null : new { endpoint = Local(pathBase, options.FeedbackEndpoint) },
         guidesRoute = options.GuidesRoute.Trim('/'),
+        guidesMoved = options.GuidesMoved,
         prefixDefaultLocale = options.PrefixDefaultLocale,
         allowHtml = options.AllowHtml,
         tocPlacement = options.TocPlacement == "sidebar" ? "sidebar" : "aside",
@@ -352,7 +409,7 @@ public static class DoclyEndpointRouteBuilderExtensions
     private static string EmptySpec(DoclyOptions options) =>
         JsonSerializer.Serialize(new { openapi = "3.1.0", info = new { title = options.Title, version = "" }, paths = new { } });
 
-    private static readonly string[] ReservedSegments = { "guides", "changelog", "schemas", "specs", "_assets", "_spec", "_me", "_proxy", "oauth2-redirect" };
+    private static readonly string[] ReservedSegments = { "guides", "changelog", "schemas", "specs", "_assets", "_spec", "_me", "_ask", "_proxy", "oauth2-redirect" };
     private static void ValidateLocales(DoclyOptions options)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

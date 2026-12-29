@@ -46,8 +46,7 @@ internal static class DoclyRenderer
         if (!Pool.TryTake(out var engine)) engine = Create();
         try
         {
-            var fn = engine.Evaluate($"DoclyCore.json.{function}");
-            return engine.Invoke(fn, args.Select(a => (object)a).ToArray()).AsString();
+            return Call(engine, function, args);
         }
         finally
         {
@@ -55,7 +54,10 @@ internal static class DoclyRenderer
         }
     }
 
-    private static Engine Create()
+    internal static string Call(Engine engine, string function, params string[] args) =>
+        engine.Invoke(engine.Evaluate($"DoclyCore.json.{function}"), args.Select(a => (object)a).ToArray()).AsString();
+
+    internal static Engine Create()
     {
         var engine = new Engine(o => o.LimitRecursion(4000));
         engine.Execute(Source.Value);
