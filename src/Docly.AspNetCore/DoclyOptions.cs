@@ -46,7 +46,8 @@ public sealed class DoclyOptions
     /// <summary>A line at the bottom of each page, as Markdown, such as a copyright notice. A link to a guide is its file: <c>about/terms.md</c>.</summary>
     public string? FooterText { get; set; }
 
-    /// <summary>"Sign in" link on the right of the header. Hidden once <see cref="Personalize"/> returns a user.</summary>
+    /// <summary>"Sign in" link on the right of the header. Hidden once <see cref="Personalize"/> returns a user. A path starts
+    /// from your app: its <c>PathBase</c> is added to it.</summary>
     public string? SignInUrl { get; set; }
 
     /// <summary>"Create account" link next to <see cref="SignInUrl"/>.</summary>
@@ -70,9 +71,10 @@ public sealed class DoclyOptions
     /// <summary>The browser tab's icon. Without it, <see cref="LogoUrl"/> is used.</summary>
     public string? FaviconUrl { get; set; }
 
-    /// <summary>Generated code sample languages, in order: curl, csharp, javascript, python, go, java, php, ruby (all by default).
+    /// <summary>Generated code sample languages, in order: curl, csharp, javascript, python, go, java, php, ruby, kotlin, swift, rust,
+    /// powershell (all by default).
     /// Hand-written samples in the spec (<c>x-codeSamples</c>) add their own languages and SDK variants.</summary>
-    public IList<string> Languages { get; } = new List<string> { "curl", "csharp", "javascript", "python", "go", "java", "php", "ruby" };
+    public IList<string> Languages { get; } = new List<string> { "curl", "csharp", "javascript", "python", "go", "java", "php", "ruby", "kotlin", "swift", "rust", "powershell" };
 
     /// <summary>Show the try-it console. Turn off for read-only docs.</summary>
     public bool EnableTryIt { get; set; } = true;
@@ -110,9 +112,14 @@ public sealed class DoclyOptions
     /// root, for a documentation site (<c>{docs}/getting-started/…</c>, with the root <c>index.md</c> as the home page).</summary>
     public string GuidesRoute { get; set; } = "guides";
 
-    /// <summary>Give the default locale its prefix too (<c>/en/…</c> as well as <c>/fr/…</c>); addresses without one redirect to
+    /// <summary>Give the default locale its prefix too (<c>/en/…</c> as well as <c>/fr/…</c>); a page's address without one redirects to
     /// the default locale. Guides may then keep the default locale's pages in their own folder (<c>en/</c>).</summary>
     public bool PrefixDefaultLocale { get; set; }
+
+    /// <summary>Leave addresses that aren't the docs' to the rest of the app, such as its fallback page and <c>wwwroot</c>. For docs at
+    /// <c>/</c> that share it with an app. Needs <see cref="GuidesOnly"/> or <see cref="PrefixDefaultLocale"/>. Default off: the docs
+    /// answer them with their "not found" page.</summary>
+    public bool FallThrough { get; set; }
 
     /// <summary>Let guides include raw HTML blocks (a block that starts with a tag). Only for guides you trust.</summary>
     public bool AllowHtml { get; set; }
@@ -160,6 +167,13 @@ public sealed class DoclyOptions
     /// <summary>Defaults for the OAuth2 / OpenID Connect Authorize dialog.</summary>
     public DoclyOAuthOptions OAuth { get; } = new();
 
+    /// <summary>How readers sign in to try the API: the scheme to prefer, whether to remember their keys, and test values.</summary>
+    public DoclyAuthOptions Auth { get; } = new();
+
+    /// <summary>Send try-it requests through this app, for an API that doesn't allow them from the docs (CORS). It reaches only the
+    /// servers in your OpenAPI document. Default off.</summary>
+    public bool TryItProxy { get; set; }
+
     /// <summary>Overrides the server URL used in samples and try-it. Defaults to the spec's first server, then the current host.</summary>
     public string? ServerUrl { get; set; }
 
@@ -193,7 +207,8 @@ public sealed class DoclyOptions
     /// </summary>
     public Func<HttpContext, Task<object?>>? Personalize { get; set; }
 
-    /// <summary>Like <see cref="Personalize"/>, but an endpoint of your own that returns the same JSON.</summary>
+    /// <summary>Like <see cref="Personalize"/>, but an endpoint of your own that returns the same JSON. For anonymous readers it
+    /// returns 204, or any error. A path starts from your app, as in <see cref="SignInUrl"/>.</summary>
     public string? PersonalizeEndpoint { get; set; }
 
     /// <summary>Public origin used in canonical links, the sitemap and <c>llms.txt</c>, e.g. <c>https://docs.acme.dev</c>.
@@ -215,7 +230,8 @@ public sealed class DoclyOptions
     /// <summary>One page per resource instead of one long page. Default: automatic (on above 150 operations).</summary>
     public bool? SplitPages { get; set; }
 
-    /// <summary>Render pages on the server so search engines, AI tools and readers without JavaScript get the content. Default on.</summary>
+    /// <summary>Render pages on the server so search engines, AI tools and readers without JavaScript get the content. Default on.
+    /// Off, the browser makes the pages of the API reference. It changes nothing with <see cref="GuidesOnly"/>, whose pages are always made here.</summary>
     public bool ServerRendering { get; set; } = true;
 
     /// <summary>How long loaded specs, guides and rendered pages are reused. Default one minute; <see cref="TimeSpan.Zero"/> disables caching.</summary>
@@ -233,16 +249,27 @@ public sealed class DoclyOptions
     public DoclyOptions WithReturnsSection() { Responses = "returns"; return this; }
     public DoclyOptions WithAccentColor(string color) { AccentColor = color; return this; }
     public DoclyOptions WithThemePreset(string preset) { ThemePreset = preset; return this; }
-    public DoclyOptions AddHeaderLink(string text, string url, bool primary = false, string? icon = null) { HeaderLinks.Add(new DoclyHeaderLink(text, url, primary, icon)); return this; }
-    public DoclyOptions AddHelpLink(string text, string url) { HelpLinks.Add(new DoclyLink(text, url)); return this; }
+    /// <summary><paramref name="translations"/> is the text in the site's other languages, by code: <c>new() { ["fr"] = "Télécharger" }</c>.</summary>
+    public DoclyOptions AddHeaderLink(string text, string url, bool primary = false, string? icon = null, Dictionary<string, string>? translations = null)
+    {
+        HeaderLinks.Add(new DoclyHeaderLink(text, url, primary, icon) { Translations = translations ?? [] });
+        return this;
+    }
+    /// <summary><paramref name="translations"/> is the text in the site's other languages, by code: <c>new() { ["fr"] = "Aide" }</c>.</summary>
+    public DoclyOptions AddHelpLink(string text, string url, Dictionary<string, string>? translations = null)
+    {
+        HelpLinks.Add(new DoclyLink(text, url) { Translations = translations ?? [] });
+        return this;
+    }
     public DoclyOptions WithSignIn(string signInUrl, string? signUpUrl = null) { SignInUrl = signInUrl; SignUpUrl = signUpUrl; return this; }
-    public DoclyOptions AddLocale(string code, string? name = null) { Locales.Add(new DoclyLocale(code, name ?? DoclyLocale.NameOf(code))); return this; }
+    public DoclyOptions AddLocale(string code, string? name = null) { Locales.Add(new DoclyLocale(code, name)); return this; }
     public DoclyOptions WithOpenApiRoutePattern(string pattern) { OpenApiRoutePattern = pattern; return this; }
     public DoclyOptions WithAskAi(string endpoint) { AskAiEndpoint = endpoint; return this; }
     public DoclyOptions WithFeedback(string endpoint) { FeedbackEndpoint = endpoint; return this; }
     public DoclyOptions WithLlmsInstructions(string markdown) { LlmsInstructions = markdown; return this; }
     public DoclyOptions WithContentSignal(string signal) { ContentSignal = signal; return this; }
     public DoclyOptions WithTryItPosition(string position) { TryItPosition = position; return this; }
+    public DoclyOptions WithTryItProxy() { TryItProxy = true; return this; }
     public DoclyOptions WithOAuth(string clientId, params string[] scopes) { OAuth.ClientId = clientId; OAuth.Scopes.Clear(); foreach (var s in scopes) OAuth.Scopes.Add(s); return this; }
     public DoclyOptions WithGuides(string path) { GuidesPath = path; return this; }
     public DoclyOptions WithChangelog(string path) { ChangelogPath = path; return this; }
@@ -265,12 +292,30 @@ public sealed class DoclyOptions
 /// <param name="Url">Where it goes.</param>
 /// <param name="Primary">Shows it as a filled button.</param>
 /// <param name="Icon">An icon's name ("github", "npm"…). The link is then the icon alone, unless it's primary.</param>
-public sealed record DoclyHeaderLink(string Text, string Url, bool Primary = false, string? Icon = null);
-public sealed record DoclyLink(string Text, string Url);
+public sealed record DoclyHeaderLink(string Text, string Url, bool Primary = false, string? Icon = null)
+{
+    /// <summary>What the link says in the site's other languages, by code.</summary>
+    public Dictionary<string, string> Translations { get; init; } = [];
+}
+
+/// <summary>A link in the Help menu.</summary>
+/// <param name="Text">What the link says.</param>
+/// <param name="Url">Where it goes.</param>
+public sealed record DoclyLink(string Text, string Url)
+{
+    /// <summary>What the link says in the site's other languages, by code.</summary>
+    public Dictionary<string, string> Translations { get; init; } = [];
+}
+
 public sealed record DoclyAnalytics(string Src, IDictionary<string, string> Attributes);
 
-public sealed record DoclyLocale(string Code, string Name)
+/// <summary>A language of the site.</summary>
+/// <param name="Code">Its language tag, such as <c>fr</c> or <c>pt-BR</c>.</param>
+/// <param name="Name">Its name in the language menu. Docly knows the common ones.</param>
+public sealed record DoclyLocale(string Code, string? Name = null)
 {
+    public string Name { get; init; } = Name ?? NameOf(Code);
+
     private static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase)
     {
         ["en"] = "English", ["fr"] = "Français", ["de"] = "Deutsch", ["es"] = "Español", ["pt"] = "Português", ["ja"] = "日本語",

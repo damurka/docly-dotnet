@@ -4,10 +4,14 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Docly.AspNetCore;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Microsoft.AspNetCore.Builder;
 
@@ -39,7 +43,8 @@ public static class DoclyEndpointRouteBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
-        var options = new DoclyOptions();
+        // A new one each time, with the settings that AddDocly reads.
+        var options = endpoints.ServiceProvider.GetService<IOptionsFactory<DoclyOptions>>()?.Create(Options.DefaultName) ?? new DoclyOptions();
         configure?.Invoke(options);
         if (options.DocumentNames.Count == 0 && !options.GuidesOnly)
             throw new InvalidOperationException("DoclyOptions.DocumentNames must contain at least one document.");
@@ -49,9 +54,20 @@ public static class DoclyEndpointRouteBuilderExtensions
             throw new InvalidOperationException($"DoclyOptions.ThemePreset \"{options.ThemePreset}\" is unknown. Use one of: {string.Join(", ", DoclyOptions.ThemePresets)}.");
         if (options.DocumentNames.Any(n => n.Contains('/')))
             throw new InvalidOperationException("DoclyOptions.DocumentNames can't contain \"/\".");
+        if (options.FallThrough && !options.GuidesOnly && !(options.PrefixDefaultLocale && options.Locales.Count > 0))
+            throw new InvalidOperationException("DoclyOptions.FallThrough needs GuidesOnly, or locales with PrefixDefaultLocale.");
         ValidateLocales(options);
 
-        var contentRoot = endpoints.ServiceProvider.GetService<IHostEnvironment>()?.ContentRootPath ?? AppContext.BaseDirectory;
+        var environment = endpoints.ServiceProvider.GetService<IHostEnvironment>();
+        var isDevelopment = (endpoints.ServiceProvider.GetService<IWebHostEnvironment>() ?? environment)?.IsDevelopment() == true; // as app.Environment says
+        if (options.Auth.Values.Count > 0 && !isDevelopment)
+        {
+            options.Auth.Values.Clear();
+            endpoints.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger("Docly")
+                .LogWarning("Auth:Values are for development, so readers don't get them here. Keep them in appsettings.Development.json.");
+        }
+
+        var contentRoot = environment?.ContentRootPath ?? AppContext.BaseDirectory;
         var content = new DoclyContent(options, contentRoot);
         var basePath = "/" + pattern.Trim('/');
         var group = endpoints.MapGroup(basePath);
@@ -81,6 +97,8 @@ public static class DoclyEndpointRouteBuilderExtensions
             return data is null ? Results.NoContent() : Results.Json(data, Json);
         });
 
+        if (HasProxy(options)) group.MapPost("/_proxy/{document}", new DoclyProxy(options, content, isDevelopment).Handle);
+
         group.MapGet("/_spec/{file}", async (HttpContext ctx, string file) =>
         {
             if (options.GuidesOnly)
@@ -94,9 +112,29 @@ public static class DoclyEndpointRouteBuilderExtensions
             return Results.Text(text, text.TrimStart().StartsWith('{') ? "application/json; charset=utf-8" : "application/yaml; charset=utf-8");
         });
 
+        object Contents(string specText, List<DoclyContent.GuideFile>? guides, string? changelog) => new
+        {
+            cfg = Config(options, "", "", DocumentsOf(options)[0]), specText, guides, changelog, redirects = options.Redirects.Count > 0 ? options.Redirects : null,
+        };
+        var redirects = new DoclyRedirects(options, endpoints.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger("Docly"), to => FindPublicFile(to) is not null);
+        // With an API, its document is needed too, so the first page checks them.
+        if (options.GuidesOnly)
+        {
+            endpoints.ServiceProvider.GetService<IHostApplicationLifetime>()?.ApplicationStarted.Register(() =>
+                redirects.Check(async () => Contents(EmptySpec(options), await content.LoadGuides(), await content.LoadChangelog())));
+        }
         group.MapGet("/", (Delegate)((HttpContext ctx) => Handle(ctx, "")));
-        group.MapGet("/{**rest}", (HttpContext ctx, string? rest) => Handle(ctx, rest ?? ""));
+        var page = (HttpContext ctx, string? rest) => Handle(ctx, rest ?? "");
+        if (options.FallThrough)
+        {
+            var own = new DoclyAddresses(options, content, rest => FindPublicFile(rest) is not null,
+                (guides, changelog) => DoclyRenderer.Inspect(Contents(EmptySpec(options), guides, changelog)));
+            group.Map(RoutePatternFactory.Parse("/{**rest}", null, new { rest = own }), page).WithMetadata(new HttpMethodMetadata([HttpMethods.Get]));
+        }
+        else group.MapGet("/{**rest}", page);
         return group;
+
+        string? FindPublicFile(string rest) => options.PublicPath is { Length: > 0 } && Path.HasExtension(rest) ? DoclyPublicFiles.Find(contentRoot, options.PublicPath, rest) : null;
 
         async Task<IResult> Handle(HttpContext ctx, string rest)
         {
@@ -106,14 +144,17 @@ public static class DoclyEndpointRouteBuilderExtensions
             var path = DoclyRenderer.ParsePath(Config(options, root, pathBase, documents[0]), rest);
             var strings = options.Strings.Count > 0 ? options.Strings : null;
 
-            if (options.PublicPath is { Length: > 0 } && Path.HasExtension(rest) && PublicFile(contentRoot, options.PublicPath, rest) is { } publicFile)
+            if (FindPublicFile(rest) is { } publicFile)
             {
                 ctx.Response.Headers.CacheControl = "public, max-age=3600";
-                return Results.File(publicFile, ContentTypes.TryGetContentType(publicFile, out var type) ? type : "application/octet-stream");
+                return Results.File(publicFile, DoclyPublicFiles.ContentTypeOf(publicFile));
             }
+            // An address without its language leads to the same page in the reader's own, if there is such a page.
+            string? toLocale = null;
             if (options.PrefixDefaultLocale && options.Locales.Count > 0 && path.Locale is null)
             {
-                return Results.Redirect($"{root}/{options.Locales[0].Code}{new PathString("/" + rest).ToUriComponent()}{ctx.Request.QueryString}");
+                path = path with { Locale = PickedLocale(ctx, options) };
+                toLocale = $"{root}/{path.Locale}{new PathString("/" + rest).ToUriComponent()}{ctx.Request.QueryString}";
             }
             var format = path.Format;
             var negotiated = format == "html" && PrefersMarkdown(ctx.Request.Headers.Accept.ToString());
@@ -124,6 +165,7 @@ public static class DoclyEndpointRouteBuilderExtensions
                 ctx.Response.Headers.Link = $"<{root}{(rest is "" or "/" ? "/index" : new PathString("/" + rest.TrimEnd('/')).ToUriComponent())}.md>; rel=\"alternate\"; type=\"text/markdown\"";
             }
             else if (negotiated) ctx.Response.Headers.Vary = "Accept";
+            if (toLocale is not null) ctx.Response.Headers.Append("Vary", "Cookie");
             var doc = documents.FirstOrDefault(n => n.Equals(path.Document, StringComparison.OrdinalIgnoreCase)) ?? documents[0];
             var cfg = Config(options, root, pathBase, doc);
 
@@ -148,6 +190,7 @@ public static class DoclyEndpointRouteBuilderExtensions
             }
             var guides = await content.LoadGuides();
             var changelog = await content.LoadChangelog();
+            if (specText is not null && doc == documents[0]) redirects.Check(() => Task.FromResult(Contents(specText, guides, changelog)));
             var origin = $"{ctx.Request.Scheme}://{ctx.Request.Host}";
             var siteUrl = options.SiteUrl?.TrimEnd('/') ?? origin;
             var input = new
@@ -176,18 +219,30 @@ public static class DoclyEndpointRouteBuilderExtensions
                 if (specText is null) return Results.Text("Couldn't load the OpenAPI document.", "text/plain; charset=utf-8", Encoding.UTF8, StatusCodes.Status503ServiceUnavailable);
                 var text = (await content.Rendered(key, () => DoclyRenderer.RenderText(input, format), t => t.Status != StatusCodes.Status404NotFound))!;
                 if (text.Location is not null) return Moved(ctx, text.Location, negotiated ? "" : ".md");
+                if (toLocale is not null && text.Status == StatusCodes.Status200OK) return ToLocale(ctx, toLocale);
                 return Results.Text(text.Body, text.Type, Encoding.UTF8, text.Status);
             }
             // A page that doesn't exist isn't kept: anyone can ask for any number of them.
-            var page = (await content.Rendered(key, () => DoclyRenderer.RenderDocument(input), p => p.Status != StatusCodes.Status404NotFound))!;
-            if (page.Location is not null) return Moved(ctx, page.Location);
-            if (page.Status == StatusCodes.Status404NotFound) ctx.Response.Headers.Remove("Link");
-            return Results.Text(page.Html, "text/html; charset=utf-8", Encoding.UTF8, specText is null ? StatusCodes.Status200OK : page.Status);
+            var document = (await content.Rendered(key, () => DoclyRenderer.RenderDocument(input), p => p.Status != StatusCodes.Status404NotFound))!;
+            if (document.Location is not null) return Moved(ctx, document.Location);
+            if (toLocale is not null && document.Status == StatusCodes.Status200OK) return ToLocale(ctx, toLocale);
+            if (document.Status == StatusCodes.Status404NotFound) ctx.Response.Headers.Remove("Link");
+            return Results.Text(document.Html, "text/html; charset=utf-8", Encoding.UTF8, specText is null ? StatusCodes.Status200OK : document.Status);
         }
     }
 
     /// <summary>A header can't have letters such as "é" in it.</summary>
     private static string Ascii(string url) => System.Text.RegularExpressions.Regex.Replace(url, "[^\\x00-\\x7f]+", m => Uri.EscapeDataString(m.Value));
+
+    /// <summary>The language the reader picked in the menu, which keeps it in a cookie, or else the site's first.</summary>
+    private static string PickedLocale(HttpContext ctx, DoclyOptions options) =>
+        (options.Locales.FirstOrDefault(l => l.Code.Equals(ctx.Request.Cookies["docly-locale"], StringComparison.OrdinalIgnoreCase)) ?? options.Locales[0]).Code;
+
+    private static IResult ToLocale(HttpContext ctx, string to)
+    {
+        ctx.Response.Headers.Remove("Link");
+        return Results.Redirect(to);
+    }
 
     /// <summary>To a page's new address, its query kept. Browsers ask again each time, so a redirect can be changed.</summary>
     private static IResult Moved(HttpContext ctx, string to, string extension = "")
@@ -221,14 +276,16 @@ public static class DoclyEndpointRouteBuilderExtensions
         return md > 0 && md >= html;
     }
 
+    private static bool HasProxy(DoclyOptions options) => options is { TryItProxy: true, EnableTryIt: true, GuidesOnly: false };
+
     private static object Config(DoclyOptions options, string root, string pathBase, string documentName) => new
     {
         title = options.Title,
         accentColor = options.AccentColor,
         theme = options.Theme,
         themePreset = options.ThemePreset,
-        headerLinks = options.HeaderLinks.Select(l => new { text = l.Text, url = l.Url, primary = l.Primary, icon = l.Icon }),
-        helpLinks = options.HelpLinks.Select(l => new { text = l.Text, url = l.Url }),
+        headerLinks = options.HeaderLinks.Select(l => new { text = TextOf(options, l.Text, l.Translations), url = l.Url, primary = l.Primary, icon = l.Icon }),
+        helpLinks = options.HelpLinks.Select(l => new { text = TextOf(options, l.Text, l.Translations), url = l.Url }),
         footerText = string.IsNullOrWhiteSpace(options.FooterText) ? null : options.FooterText,
         signInUrl = options.SignInUrl is null ? null : Local(pathBase, options.SignInUrl),
         signUpUrl = options.SignUpUrl is null ? null : Local(pathBase, options.SignUpUrl),
@@ -264,6 +321,9 @@ public static class DoclyEndpointRouteBuilderExtensions
             usePkce = options.OAuth.UsePkce,
             additionalQueryParameters = options.OAuth.AdditionalQueryParameters,
         },
+        auth = options.Auth is { Preferred: null, Remember: false, Values.Count: 0 } ? null
+            : new { preferred = options.Auth.Preferred, remember = options.Auth.Remember, values = options.Auth.Values },
+        proxy = HasProxy(options) ? root + "/_proxy" : null,
         serverUrl = options.ServerUrl,
         splitPages = options.SplitPages,
         docsRoot = root,
@@ -275,6 +335,16 @@ public static class DoclyEndpointRouteBuilderExtensions
         }),
     };
 
+    /// <summary>A link's text, or one for each language when it has translations. The text itself is the first language's.</summary>
+    private static object TextOf(DoclyOptions options, string text, Dictionary<string, string> translations)
+    {
+        if (translations.Count == 0 || options.Locales.Count == 0) return text;
+        var all = options.Locales.ToDictionary(l => l.Code, _ => text);
+        foreach (var (code, translation) in translations)
+            if (options.Locales.FirstOrDefault(l => l.Code.Equals(code, StringComparison.OrdinalIgnoreCase)) is { } locale) all[locale.Code] = translation;
+        return all;
+    }
+
     private static string Local(string pathBase, string url) => url.StartsWith('/') ? pathBase + url : url;
 
     private const string GuidesOnlyDocument = "docs";
@@ -282,35 +352,7 @@ public static class DoclyEndpointRouteBuilderExtensions
     private static string EmptySpec(DoclyOptions options) =>
         JsonSerializer.Serialize(new { openapi = "3.1.0", info = new { title = options.Title, version = "" }, paths = new { } });
 
-    private static readonly Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider ContentTypes = new();
-    private static string? PublicFile(string contentRoot, string folder, string requestPath)
-    {
-        var rootDir = Path.GetFullPath(Path.Combine(contentRoot, folder));
-        var relative = Uri.UnescapeDataString(requestPath).TrimStart('/', '\\');
-        // Files and folders such as .env and .git are never served, except .well-known.
-        if (IsHidden(relative)) return null;
-        var full = Path.GetFullPath(Path.Combine(rootDir, relative));
-        var inside = full.StartsWith(rootDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-        if (!inside || !File.Exists(full)) return null;
-        // Windows also finds ".env.txt" as "ENV~1.TXT", and GetFullPath gives the real name of some of those.
-        var found = Path.GetRelativePath(rootDir, full);
-        return IsHidden(found) || !HasRealNames(rootDir, found) ? null : full;
-    }
-
-    private static bool IsHidden(string relative) => relative.Split('/', '\\').Any(part => part.StartsWith('.') && part != ".well-known");
-
-    /// <summary>Whether each part is the real name of a file or folder, and not a short one.</summary>
-    private static bool HasRealNames(string folder, string relative)
-    {
-        foreach (var part in relative.Split(Path.DirectorySeparatorChar))
-        {
-            if (part.Contains('~') && !Directory.EnumerateFileSystemEntries(folder).Any(e => string.Equals(Path.GetFileName(e), part, StringComparison.OrdinalIgnoreCase))) return false;
-            folder = Path.Combine(folder, part);
-        }
-        return true;
-    }
-
-    private static readonly string[] ReservedSegments = { "guides", "changelog", "schemas", "specs", "_assets", "_spec", "_me", "oauth2-redirect" };
+    private static readonly string[] ReservedSegments = { "guides", "changelog", "schemas", "specs", "_assets", "_spec", "_me", "_proxy", "oauth2-redirect" };
     private static void ValidateLocales(DoclyOptions options)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

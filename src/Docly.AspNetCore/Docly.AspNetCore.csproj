@@ -11,12 +11,12 @@
 
     <!-- NuGet metadata -->
     <PackageId>Docly.AspNetCore</PackageId>
-    <Version>0.6.8</Version>
+    <Version>0.6.9</Version>
     <Authors>David Kariuki</Authors>
     <PackageProjectUrl>https://docly.damurka.com/get-started/aspnet-core</PackageProjectUrl>
     <RepositoryUrl>https://github.com/damurka/docly-dotnet</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <Description>Adds a documentation site to your ASP.NET Core app, from its OpenAPI document and your Markdown files. With search, code samples in eight languages and a try-it console.</Description>
+    <Description>Adds a documentation site to your ASP.NET Core app, from its OpenAPI document and your Markdown files. With search, code samples in twelve languages and a try-it console.</Description>
     <PackageTags>openapi;swagger;api-reference;documentation;aspnetcore</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>

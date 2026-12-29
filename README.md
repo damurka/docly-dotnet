@@ -7,7 +7,7 @@ Docly is a free tool that adds a documentation site to your ASP.NET Core app, fr
 
 **[Documentation](https://docly.damurka.com/get-started/aspnet-core)** · **[Example](https://docly.damurka.com/example)**
 
-- API reference with code samples in eight languages and a try-it console
+- API reference with code samples in twelve languages and a try-it console
 - Markdown guides with tabs, steps, diagrams and maths
 - Search, themes, translations and a changelog
 - Markdown and `llms.txt` for AI tools

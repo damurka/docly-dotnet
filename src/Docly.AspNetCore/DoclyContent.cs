@@ -63,6 +63,10 @@ internal sealed class DoclyContent(DoclyOptions options, string contentRoot)
         return await Cached(_specs, 100, $"loopback:{documentName}:{origin}:{reader}", () => FetchLoopback(ctx, path));
     }
 
+    /// <summary>Whether a document is fetched from the host that the request names, rather than made in this app.</summary>
+    public bool ComesFromHost(HttpContext ctx, string documentName) =>
+        options.SpecProvider is null && FindEndpoint(ctx, options.OpenApiRoutePattern.Replace("{documentName}", documentName), out _) is null;
+
     private static RouteEndpoint? FindEndpoint(HttpContext ctx, string path, out RouteValueDictionary? values)
     {
         values = null;

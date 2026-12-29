@@ -19,6 +19,9 @@ internal static class DoclyRenderer
     internal sealed record Text(int Status, string Type, string Body, string? Location = null);
     internal sealed record PathInfo(string? Locale, string? Document, string Route, string Format);
 
+    /// <summary>The file behind each guide's address, the redirects as [old address, new one], and those to a page that doesn't exist.</summary>
+    internal sealed record Site(Dictionary<string, string> Files, List<string[]> Redirects, List<string[]> Lost);
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static Document RenderDocument(object input) =>
@@ -29,6 +32,14 @@ internal static class DoclyRenderer
 
     public static PathInfo ParsePath(object config, string rest) =>
         JsonSerializer.Deserialize<PathInfo>(Call("parsePath", JsonSerializer.Serialize(config, Json), rest), Json)!;
+
+    public static Site Inspect(object input) =>
+        JsonSerializer.Deserialize<Site>(Call("inspect", JsonSerializer.Serialize(input, Json)), Json)!;
+
+    /// <summary>Where <c>DoclyProxy</c> may send requests: read from a document, as JSON for <see cref="ProxyAddresses"/>.</summary>
+    public static string ProxyRules(object input) => Call("proxyRules", JsonSerializer.Serialize(input, Json));
+
+    public static string ProxyAddresses(string rules, string asked) => Call("proxyAddresses", rules, asked);
 
     private static string Call(string function, params string[] args)
     {
