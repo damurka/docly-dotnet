@@ -220,6 +220,9 @@ public sealed class DoclyOptions
     /// <summary>Overrides the server URL used in samples and try-it. Defaults to the spec's first server, then the current host.</summary>
     public string? ServerUrl { get; set; }
 
+    /// <summary>The PDF of all your guides, which <c>docly build</c> makes. The app itself doesn't use it.</summary>
+    public DoclyBookOptions Book { get; } = new();
+
     /// <summary>Extra CSS appended to the page, e.g. to override CSS variables.</summary>
     public string? CustomCss { get; set; }
 
