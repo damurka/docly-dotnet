@@ -27,6 +27,9 @@ public static class DoclyEndpointRouteBuilderExtensions
         ["app.js"] = "text/javascript; charset=utf-8",
         ["core.js"] = "text/javascript; charset=utf-8",
         ["core-text.js"] = "text/javascript; charset=utf-8",
+        ["start.js"] = "text/javascript; charset=utf-8",
+        ["colours.js"] = "text/javascript; charset=utf-8",
+        ["oauth2-redirect.js"] = "text/javascript; charset=utf-8",
         ["styles.css"] = "text/css; charset=utf-8",
         ["favicon.svg"] = "image/svg+xml",
     };
@@ -89,12 +92,20 @@ public static class DoclyEndpointRouteBuilderExtensions
             return next(context);
         });
 
+        if (!string.IsNullOrEmpty(options.CustomCss))
+        {
+            var css = Encoding.UTF8.GetBytes(options.CustomCss);
+            var tag = $"\"{DoclyContent.Hash(options.CustomCss)}\"";
+            group.MapGet("/_assets/site.css", (HttpContext ctx) => Sent(ctx, css, tag, "text/css; charset=utf-8", "public, max-age=3600"));
+        }
         group.MapGet("/_assets/{file}", (HttpContext ctx, string file) => ServeAsset(ctx, file));
 
         group.MapGet("/oauth2-redirect", (HttpContext ctx) =>
         {
             ctx.Response.Headers.CacheControl = "no-cache";
-            return Results.Content(ReadText("oauth2-redirect.html"), "text/html; charset=utf-8");
+            return Results.Content(ReadText("oauth2-redirect.html")
+                .Replace("{{ASSETS}}", ctx.Request.PathBase.Value + (basePath == "/" ? string.Empty : basePath) + "/_assets", StringComparison.Ordinal)
+                .Replace("{{V_OAUTH}}", Version("oauth2-redirect.js"), StringComparison.Ordinal), "text/html; charset=utf-8");
         });
 
         group.MapGet("/_me", async (HttpContext ctx) =>
@@ -448,15 +459,16 @@ public static class DoclyEndpointRouteBuilderExtensions
         if (!Served.TryGetValue(file, out var contentType)) return Results.NotFound();
         var entry = LoadAsset(file);
         if (entry.Body.Length == 0) return Results.NotFound();
+        return Sent(ctx, entry.Body, entry.ETag, contentType,
+            ctx.Request.Query["v"] == entry.ETag.Trim('"') ? "public, max-age=31536000, immutable" : "public, max-age=3600");
+    }
 
-        if (ctx.Request.Headers.IfNoneMatch == entry.ETag)
-            return Results.StatusCode(StatusCodes.Status304NotModified);
-
-        ctx.Response.Headers.ETag = entry.ETag;
-        ctx.Response.Headers.CacheControl = ctx.Request.Query["v"] == entry.ETag.Trim('"')
-            ? "public, max-age=31536000, immutable"
-            : "public, max-age=3600";
-        return Results.Bytes(entry.Body, contentType);
+    private static IResult Sent(HttpContext ctx, byte[] body, string tag, string contentType, string cacheControl)
+    {
+        if (ctx.Request.Headers.IfNoneMatch == tag) return Results.StatusCode(StatusCodes.Status304NotModified);
+        ctx.Response.Headers.ETag = tag;
+        ctx.Response.Headers.CacheControl = cacheControl;
+        return Results.Bytes(body, contentType);
     }
 
     private static (byte[] Body, string ETag) LoadAsset(string file) => AssetCache.GetOrAdd(file, f =>

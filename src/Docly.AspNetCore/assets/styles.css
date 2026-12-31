@@ -611,6 +611,8 @@ input[type="file"].input, input[type="file"].wb-input { padding: 6px 8px; font-s
 .table-wrap { overflow-x: auto; }
 .md table { width: 100%; border-collapse: collapse; font-size: var(--size-m); }
 .md th, .md td { padding: 8px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.md .to-center { text-align: center; }
+.md .to-right { text-align: right; }
 .md th { font-weight: 600; color: var(--text); background: var(--bg-subtle); }
 .md pre { padding: 12px 16px; border-radius: var(--corner); background: var(--code-bg); color: var(--code-text); overflow-x: auto; font-size: var(--size-s); }
 .md pre code { padding: 0; border: 0; background: none; color: inherit; }
