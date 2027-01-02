@@ -6,14 +6,19 @@ using Jint;
 namespace Docly.AspNetCore;
 
 /// <summary>
-/// Runs the shared renderer (<c>assets/core-text.js</c> and <c>assets/core.js</c>, embedded in this assembly) on Jint.
-/// The browser and the npm package run the same files, so every host produces identical HTML and Markdown.
+/// Runs the shared renderer (<c>assets/core-text.js</c> and <c>assets/core-server.js</c>, embedded in this assembly) on Jint.
+/// The npm package runs the same code, and browsers a part of it, so every host produces identical HTML and Markdown.
 /// Engines aren't thread-safe; a small pool keeps one per concurrent render.
 /// </summary>
 internal static class DoclyRenderer
 {
     private static readonly ConcurrentBag<Engine> Pool = new();
-    private static readonly Lazy<string> Source = new(() => Read("core-text.js") + "\n" + Read("core.js"));
+    private static readonly Lazy<string> Source = new(() => Read("core-text.js") + "\n" + Read("core-server.js"));
+
+    /// <summary>Changes when what it makes can.</summary>
+    public static string Version => LazyVersion.Value;
+
+    private static readonly Lazy<string> LazyVersion = new(() => DoclyContent.Hash(Source.Value));
 
     internal sealed record Document(int Status, string Html, string Title, string? Location = null);
     internal sealed record Text(int Status, string Type, string Body, string? Location = null);
@@ -38,6 +43,11 @@ internal static class DoclyRenderer
 
     /// <summary>Where <c>DoclyProxy</c> may send requests: read from a document, as JSON for <see cref="ProxyAddresses"/>.</summary>
     public static string ProxyRules(object input) => Call("proxyRules", JsonSerializer.Serialize(input, Json));
+
+    /// <summary>What to answer an AI tool, or that the pages are needed for it.</summary>
+    public static DoclyMcp.Answer AnswerMcp(string message, string context) => ReadMcp(Call("answerMcp", message, context));
+
+    internal static DoclyMcp.Answer ReadMcp(string answer) => JsonSerializer.Deserialize<DoclyMcp.Answer>(answer, Json)!;
 
     public static string ProxyAddresses(string rules, string asked) => Call("proxyAddresses", rules, asked);
 

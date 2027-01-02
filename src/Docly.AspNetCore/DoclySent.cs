@@ -22,16 +22,22 @@ internal static class DoclySent
         var type = (ctx.Request.ContentType ?? "").Split(';')[0].Trim();
         if (!type.Equals("application/json", StringComparison.OrdinalIgnoreCase)) return (null, Refused(415, $"The {what} has the wrong type"));
         if (!allowed && ctx.Request.Headers.TryGetValue("Sec-Fetch-Site", out var site) && site != "same-origin") return (null, Refused(403, "Only pages of these docs can do that"));
+        if (await ReadText(ctx, most) is not { } json) return (null, Refused(413, $"The {what} is too long"));
+        try { using (JsonDocument.Parse(json)) { } }
+        catch (JsonException) { return (null, Refused(400, $"The {what} isn't complete")); }
+        return (json, null);
+    }
+
+    /// <summary>All of what was sent, or null when it is more than <paramref name="most"/> bytes.</summary>
+    public static async Task<string?> ReadText(HttpContext ctx, int most)
+    {
         using var all = new MemoryStream();
         var part = new byte[16 * 1024];
         for (int read; (read = await ctx.Request.Body.ReadAsync(part, ctx.RequestAborted)) > 0;)
         {
-            if (all.Length + read > most) return (null, Refused(413, $"The {what} is too long"));
+            if (all.Length + read > most) return null;
             all.Write(part, 0, read);
         }
-        var json = Encoding.UTF8.GetString(all.GetBuffer(), 0, (int)all.Length);
-        try { using (JsonDocument.Parse(json)) { } }
-        catch (JsonException) { return (null, Refused(400, $"The {what} isn't complete")); }
-        return (json, null);
+        return Encoding.UTF8.GetString(all.GetBuffer(), 0, (int)all.Length);
     }
 }

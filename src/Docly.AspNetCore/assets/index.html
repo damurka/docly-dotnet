@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{LANG}}">
+<html lang="{{LANG}}"{{DIR}}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,9 +12,7 @@
   {{HEAD_SCRIPTS}}
 </head>
 <body>
-  <div id="app"{{APP_ATTRS}}>{{BODY}}</div>
-  <script src="{{ASSETS}}/core-text.js?v={{V_CORE_TEXT}}"></script>
-  <script src="{{ASSETS}}/core.js?v={{V_CORE}}"></script>
+  <div id="app"{{APP_ATTRS}}>{{BODY}}</div>{{CORE}}
   <script src="{{ASSETS}}/app.js?v={{V_JS}}"></script>
 </body>
 </html>

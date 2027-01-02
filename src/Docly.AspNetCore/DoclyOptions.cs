@@ -189,8 +189,18 @@ public sealed class DoclyOptions
     /// </summary>
     public bool Corpus { get; set; }
 
+    /// <summary>Versions of the guides, the newest first, such as <c>v2</c> and <c>v1</c>. Each is a folder of guides with that name.
+    /// The newest has the plain addresses, and the others have their name in front.</summary>
+    public IList<string> GuideVersions { get; } = new List<string>();
+
     /// <summary>The front matter to include in <see cref="Corpus"/>, such as <c>topics</c>. Other settings of a page stay out of it.</summary>
     public IList<string> CorpusFields { get; } = new List<string>();
+
+    /// <summary>
+    /// Let AI tools, such as coding assistants, search the docs at <c>{docs}/mcp</c> with the Model Context Protocol. Default off.
+    /// They can read only what a reader can: what you chain to <c>MapDocly</c>, such as <c>RequireAuthorization</c>, is for it too.
+    /// </summary>
+    public bool Mcp { get; set; }
 
     /// <summary>
     /// A folder (relative to the content root) with both the guides and, in its <c>public</c> folder, the images and other files.
@@ -335,6 +345,10 @@ public sealed class DoclyOptions
         async IAsyncEnumerable<string> Whole(DoclyQuestion question, [EnumeratorCancellation] CancellationToken stop) { yield return await answer(question, stop); }
     }
     public DoclyOptions WithCorpus(params string[] fields) { Corpus = true; foreach (var f in fields) CorpusFields.Add(f); return this; }
+    /// <summary>The versions of the guides, the newest first. Each is a folder of guides with that name.</summary>
+    public DoclyOptions WithGuideVersions(params string[] newestFirst) { foreach (var name in newestFirst) GuideVersions.Add(name); return this; }
+    /// <summary>Lets AI tools search the docs, at <c>{docs}/mcp</c>.</summary>
+    public DoclyOptions WithMcp() { Mcp = true; return this; }
     public DoclyOptions WithContent(string path = "content") { ContentPath = path; return this; }
     public DoclyOptions WithFeedback(string endpoint) { FeedbackEndpoint = endpoint; return this; }
     /// <summary>Gives each answer to "Was this page helpful?" to <paramref name="save"/>, which keeps it.</summary>

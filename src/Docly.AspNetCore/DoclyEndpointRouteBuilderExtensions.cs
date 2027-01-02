@@ -142,6 +142,8 @@ public static class DoclyEndpointRouteBuilderExtensions
             if (options.AskAi.RateLimitPolicy is { Length: > 0 } policy) ask.RequireRateLimiting(policy);
         }
 
+        if (options.Mcp) group.MapPost("/mcp", (Delegate)new DoclyMcp(options, corpus, logger).Handle);
+
         if (KeepsFeedback(options)) group.MapPost("/_feedback", (Delegate)new DoclyFeedbackBox(options, contentRoot, GuidePages, logger, clock).Handle);
 
         // The addresses of the guides in a language. They only need the files.
@@ -162,7 +164,7 @@ public static class DoclyEndpointRouteBuilderExtensions
             endpoints.ServiceProvider.GetService<IHostApplicationLifetime>()?.ApplicationStarted.Register(() =>
                 redirects.Check(async () => Contents(EmptySpec(options), await content.LoadGuides(), await content.LoadChangelog())));
             // The first reader who asks doesn't have to wait for it.
-            if (options.AskAi.Answer is not null || options.Corpus)
+            if (options.AskAi.Answer is not null || options.Corpus || options.Mcp)
             {
                 endpoints.ServiceProvider.GetService<IHostApplicationLifetime>()?.ApplicationStarted.Register(() => _ = Task.Run(async () =>
                 {
@@ -196,7 +198,7 @@ public static class DoclyEndpointRouteBuilderExtensions
             var (guides, changelog) = (await content.LoadGuides(), await content.LoadChangelog());
             var root = pathBase + (basePath == "/" ? string.Empty : basePath);
             var cfg = Config(options, root, pathBase, first);
-            var version = DoclyContent.Hash(string.Join("|", [Version("core.js"), JsonSerializer.Serialize(new { cfg, options.CorpusFields, options.Strings, options.SiteUrl }, Json), .. texts.Select(t => DoclyContent.Hash(t.Text)), HashOf(guides), DoclyContent.Hash(changelog)]));
+            var version = DoclyContent.Hash(string.Join("|", [DoclyRenderer.Version, JsonSerializer.Serialize(new { cfg, options.CorpusFields, options.Strings, options.SiteUrl }, Json), .. texts.Select(t => DoclyContent.Hash(t.Text)), HashOf(guides), DoclyContent.Hash(changelog)]));
             var input = new
             {
                 cfg, specText, specs, guides, changelog,
@@ -216,6 +218,7 @@ public static class DoclyEndpointRouteBuilderExtensions
 
         async Task<IResult> Handle(HttpContext ctx, string rest)
         {
+            if (options.Mcp && rest == "mcp" && DoclyMcp.AsksForNews(ctx)) return DoclyMcp.NoNews(ctx);
             var pathBase = ctx.Request.PathBase.Value ?? string.Empty;
             var root = pathBase + (basePath == "/" ? string.Empty : basePath);
             var documents = DocumentsOf(options);
@@ -388,6 +391,7 @@ public static class DoclyEndpointRouteBuilderExtensions
         feedback = KeepsFeedback(options) ? new { endpoint = root + "/_feedback" } : string.IsNullOrEmpty(options.FeedbackEndpoint) ? null : new { endpoint = Local(pathBase, options.FeedbackEndpoint) },
         guidesRoute = options.GuidesRoute.Trim('/'),
         guidesMoved = options.GuidesMoved,
+        guideVersions = options.GuideVersions.Count > 0 ? options.GuideVersions : null,
         prefixDefaultLocale = options.PrefixDefaultLocale,
         allowHtml = options.AllowHtml,
         tocPlacement = options.TocPlacement == "sidebar" ? "sidebar" : "aside",
@@ -399,6 +403,7 @@ public static class DoclyEndpointRouteBuilderExtensions
         apiReferenceUrl = options.ApiReferenceUrl,
         llmsInstructions = options.LlmsInstructions,
         contentSignal = options.ContentSignal,
+        mcp = options.Mcp ? root + "/mcp" : null,
         personalize = options.Personalize is not null ? new { endpoint = root + "/_me" }
             : string.IsNullOrEmpty(options.PersonalizeEndpoint) ? null : new { endpoint = Local(pathBase, options.PersonalizeEndpoint) },
         oauth = new

@@ -95,6 +95,13 @@ internal sealed class DoclyCorpus(DoclyOptions options, Func<HttpContext?, strin
         return JsonSerializer.Deserialize<DoclyPreparedQuestion>(await made.Ask(input, stop, "prepareAnswer", asked, settings), Json)!;
     }
 
+    /// <summary>What to answer an AI tool that searches the docs or reads a page.</summary>
+    public async Task<DoclyMcp.Answer> AnswerMcp(HttpContext ctx, string message, string context)
+    {
+        var (made, input) = await For(ctx);
+        return DoclyRenderer.ReadMcp(await made.Ask(input, ctx.RequestAborted, "answerMcp", message, context));
+    }
+
     private async Task<(Made Made, object Input)> For(HttpContext? ctx)
     {
         var sources = await load(ctx, ctx?.Request.PathBase.Value ?? "");

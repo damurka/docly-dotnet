@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -32,6 +33,8 @@ internal sealed class DoclyProxy(DoclyOptions options, DoclyContent content, boo
     // Headers about the connection itself, and those that say who is asking, which an API may trust.
     private static readonly Regex NotSent = new("^(host|connection|keep-alive|transfer-encoding|te|trailer|upgrade|expect|content-length|forwarded|via|x-real-ip|(proxy|sec|x-forwarded)-.*)$", RegexOptions.IgnoreCase);
     private static readonly Regex NotShown = new("^(set-cookie2?|connection|keep-alive|transfer-encoding|content-encoding|content-length)$", RegexOptions.IgnoreCase);
+    // An answer in pieces, as AI models give it. It is sent on as it comes.
+    private static readonly Regex Live = new(@"^(text/event-stream|application/(x-ndjson|ndjson|jsonl|json-seq))\z", RegexOptions.IgnoreCase);
     private static readonly Regex HeaderName = new(@"^[\w!#$%&'*+.^`|~-]+\z", RegexOptions.ECMAScript);
     private static readonly Regex Upwards = new(@"(^|/|%2f|%5c)(\.|%2e){2}(/|%2f|%5c|\z)", RegexOptions.IgnoreCase);
 
@@ -80,11 +83,23 @@ internal sealed class DoclyProxy(DoclyOptions options, DoclyContent content, boo
                     url = next;
                     continue;
                 }
-                if (await ReadAll(await response.Content.ReadAsStreamAsync(stop.Token), stop.Token) is not { } answer) return Refused(ctx, 502, "The answer is larger than 10 MB");
                 var headers = response.Headers.Concat(response.Content.Headers).Where(h => !NotShown.IsMatch(h.Key))
                     .ToDictionary(h => h.Key.ToLowerInvariant(), h => string.Join(", ", h.Value));
-                return Framed(ctx, 200, new { status = (int)response.StatusCode, statusText = response.ReasonPhrase ?? "", headers }, answer);
+                var head = new { status = (int)response.StatusCode, statusText = response.ReasonPhrase ?? "", headers };
+                var coming = await response.Content.ReadAsStreamAsync(stop.Token);
+                if (Live.IsMatch(response.Content.Headers.ContentType?.MediaType ?? ""))
+                {
+                    stop.CancelAfter(Timeout.InfiniteTimeSpan); // it can take as long as it likes, while the reader is there
+                    await SendLive(ctx, head, coming, stop.Token);
+                    return Results.Empty;
+                }
+                if (await ReadAll(coming, stop.Token) is not { } answer) return Refused(ctx, 502, "The answer is larger than 10 MB");
+                return Framed(ctx, 200, head, answer);
             }
+        }
+        catch (Exception) when (ctx.Response.HasStarted)
+        {
+            return Results.Empty; // the reader left, or the answer was cut off
         }
         catch (OperationCanceledException) when (!ctx.RequestAborted.IsCancellationRequested)
         {
@@ -93,6 +108,23 @@ internal sealed class DoclyProxy(DoclyOptions options, DoclyContent content, boo
         catch (Exception e) when (e is HttpRequestException or IOException)
         {
             return Refused(ctx, 502, $"Can't reach {url.Authority}");
+        }
+    }
+
+    /// <summary>Sends each piece on at once, up to <see cref="Most"/> bytes.</summary>
+    private static async Task SendLive(HttpContext ctx, object head, Stream coming, CancellationToken cancellationToken)
+    {
+        ctx.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+        ctx.Response.ContentType = Type;
+        ctx.Response.Headers["X-Accel-Buffering"] = "no";
+        await ctx.Response.Body.WriteAsync((byte[])[.. JsonSerializer.SerializeToUtf8Bytes(head), (byte)'\n'], cancellationToken);
+        await ctx.Response.Body.FlushAsync(cancellationToken);
+        var part = new byte[16 * 1024];
+        var sent = 0;
+        for (int read; sent < Most && (read = await coming.ReadAsync(part, cancellationToken)) > 0; sent += read)
+        {
+            await ctx.Response.Body.WriteAsync(part.AsMemory(0, read), cancellationToken);
+            await ctx.Response.Body.FlushAsync(cancellationToken);
         }
     }
 
